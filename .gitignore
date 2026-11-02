@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# IDE / Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go build & test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+bin/
+dist/
+coverage.txt
+
+# Go workspace
+go.work.sum
+
+# Local environment & secrets
+.env
+.env.*.local
+AGENTS.md
+
+# Test & chaos runtime artifacts
+*.tmp
+*.log

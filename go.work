@@ -1,0 +1,8 @@
+go 1.27.3
+
+use (
+	./01_telemetry_model_signals
+	./02_metrics_registry_cardinality
+	./03_slo_error_budget_burn_rate
+	./09_files_pages_fsync_wal_crash_recovery
+)
