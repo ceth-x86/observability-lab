@@ -1,0 +1,88 @@
+name: observability-lab04
+
+x-app: &app
+  image: observability-lab04-service:1
+  build:
+    context: ../..
+    dockerfile: 04_observability_stack_architecture_failure/lab/Dockerfile
+  cpus: 0.25
+  mem_limit: 128m
+  pids_limit: 64
+  read_only: true
+  logging:
+    driver: local
+    options: {max-size: 5m, max-file: "2"}
+
+services:
+  gateway:
+    <<: *app
+    environment:
+      SERVICE_NAME: gateway
+      DOWNSTREAM_URL: http://orders:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      GOMEMLIMIT: 96MiB
+    ports: ["127.0.0.1:18080:8080"]
+  orders:
+    <<: *app
+    environment:
+      SERVICE_NAME: orders
+      DOWNSTREAM_URL: http://inventory:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      GOMEMLIMIT: 96MiB
+    ports: ["127.0.0.1:18081:8080"]
+  inventory:
+    <<: *app
+    environment:
+      SERVICE_NAME: inventory
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      GOMEMLIMIT: 96MiB
+    ports: ["127.0.0.1:18082:8080"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    cpus: 0.5
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=6h
+      - --storage.tsdb.retention.size=256MB
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:19090:9090"]
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.122.0
+    cpus: 0.5
+    mem_limit: 512m
+    command: ["-storageDataPath=/storage", "-retentionPeriod=1d", "-memory.allowedBytes=256MiB"]
+    volumes: ["vm-data:/storage"]
+    ports: ["127.0.0.1:18428:8428"]
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.133.0
+    cpus: 0.5
+    mem_limit: 256m
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes: ["./otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
+    ports: ["127.0.0.1:14318:4318", "127.0.0.1:18888:8888", "127.0.0.1:13133:13133"]
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: "2"}
+  grafana:
+    image: grafana/grafana:12.1.1
+    cpus: 0.5
+    mem_limit: 256m
+    environment:
+      GF_SECURITY_ADMIN_USER: lab
+      GF_SECURITY_ADMIN_PASSWORD: lab-local-only
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:13000:3000"]
+
+volumes:
+  prometheus-data:
+  vm-data:
+  grafana-data:

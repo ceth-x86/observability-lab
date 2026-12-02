@@ -1,0 +1,50 @@
+flowchart LR
+  n0["gateway<br/>Go HTTP service lab04-v1<br/>instances=1<br/>direct query fan-out=0"]
+  n1["orders<br/>Go HTTP service lab04-v1<br/>instances=1<br/>direct query fan-out=0"]
+  n2["inventory<br/>Go HTTP service lab04-v1<br/>instances=1<br/>direct query fan-out=0"]
+  n3["prometheus<br/>scraper and TSDB 3.5.0<br/>instances=1<br/>direct query fan-out=0"]
+  n4["victoriametrics<br/>single-node TSDB 1.122.0<br/>instances=1<br/>direct query fan-out=0"]
+  n5["otel-collector<br/>trace collector 0.133.0<br/>instances=1<br/>direct query fan-out=0"]
+  n6["grafana<br/>query frontend 12.1.1<br/>instances=1<br/>direct query fan-out=2"]
+  n7["state: gateway-counters<br/>counters only; no event journal<br/>process memory<br/>copies=1<br/>replication=none"]
+  n8["state: orders-counters<br/>counters only; no event journal<br/>process memory<br/>copies=1<br/>replication=none"]
+  n9["state: inventory-counters<br/>counters only; no event journal<br/>process memory<br/>copies=1<br/>replication=none"]
+  n10["state: prometheus-tsdb<br/>samples and WAL; 6h or 256MB retention<br/>Docker volume<br/>copies=1<br/>replication=asynchronous remote_write to independent VM store; no HA"]
+  n11["state: vm-tsdb<br/>samples; 1d retention<br/>Docker volume<br/>copies=1<br/>replication=none; single failure domain"]
+  n12["state: collector-debug<br/>debug trace output; rotated at 2 x 10MiB; no trace query API<br/>Docker host log files<br/>copies=1<br/>replication=none"]
+  n13["state: grafana-db<br/>SQLite settings and dashboards<br/>Docker volume<br/>copies=1<br/>replication=none"]
+  n14["queue: gateway-spans<br/>capacity=2048 spans; batches of 512; 1s flush<br/>process memory<br/>overflow=drop; export timeout 2s; no retry"]
+  n15["queue: orders-spans<br/>capacity=2048 spans; batches of 512; 1s flush<br/>process memory<br/>overflow=drop; export timeout 2s; no retry"]
+  n16["queue: inventory-spans<br/>capacity=2048 spans; batches of 512; 1s flush<br/>process memory<br/>overflow=drop; export timeout 2s; no retry"]
+  n17["queue: remote-write<br/>capacity=1000 samples per shard; 1 to 2 shards<br/>memory queue backed by TSDB WAL<br/>overflow=backpressure WAL reader; replay limited by WAL retention"]
+  n18["queue: collector-batch<br/>capacity=512 spans per output batch; NOT a total queue bound<br/>memory; no file storage extension<br/>overflow=memory limiter refuses input; app drops failed export"]
+  n0 -. "owns" .-> n7
+  n1 -. "owns" .-> n8
+  n2 -. "owns" .-> n9
+  n3 -. "owns" .-> n10
+  n4 -. "owns" .-> n11
+  n5 -. "owns" .-> n12
+  n6 -. "owns" .-> n13
+  n0 -. "owns" .-> n14
+  n1 -. "owns" .-> n15
+  n2 -. "owns" .-> n16
+  n3 -. "owns" .-> n17
+  n5 -. "owns" .-> n18
+  n0 -->|"request: HTTP /work + W3C traceparent"| n1
+  n1 -->|"request: HTTP /work + W3C traceparent"| n2
+  n3 -->|"telemetry: HTTP pull /metrics every 5s"| n0
+  n3 -->|"telemetry: HTTP pull /metrics every 5s"| n1
+  n3 -->|"telemetry: HTTP pull /metrics every 5s"| n2
+  n3 -->|"telemetry: HTTP pull internal metrics every 5s"| n5
+  n0 -->|"telemetry: in-process "| n14
+  n1 -->|"telemetry: in-process "| n15
+  n2 -->|"telemetry: in-process "| n16
+  n14 -->|"telemetry: OTLP protobuf over HTTP /v1/traces"| n5
+  n15 -->|"telemetry: OTLP protobuf over HTTP /v1/traces"| n5
+  n16 -->|"telemetry: OTLP protobuf over HTTP /v1/traces"| n5
+  n5 -->|"telemetry: in-process "| n18
+  n18 -->|"telemetry: debug exporter stderr "| n12
+  n3 -->|"telemetry: WAL reader "| n17
+  n17 -->|"replication: Prometheus remote_write v1 HTTP snappy protobuf /api/v1/write"| n4
+  n6 -->|"query: HTTP PromQL default dashboard datasource"| n4
+  n6 -->|"query: HTTP PromQL optional comparison datasource"| n3

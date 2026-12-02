@@ -4,5 +4,7 @@ use (
 	./01_telemetry_model_signals
 	./02_metrics_registry_cardinality
 	./03_slo_error_budget_burn_rate
+	./04_observability_stack_architecture_failure
 	./09_files_pages_fsync_wal_crash_recovery
+	./11_inverted_index_postings_sketches
 )

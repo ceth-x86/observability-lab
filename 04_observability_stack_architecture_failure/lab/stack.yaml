@@ -1,0 +1,42 @@
+name: Observability baseline lab 04
+components:
+  - {id: gateway, kind: Go HTTP service, version: lab04-v1, instances: 1}
+  - {id: orders, kind: Go HTTP service, version: lab04-v1, instances: 1}
+  - {id: inventory, kind: Go HTTP service, version: lab04-v1, instances: 1}
+  - {id: prometheus, kind: scraper and TSDB, version: 3.5.0, instances: 1}
+  - {id: victoriametrics, kind: single-node TSDB, version: 1.122.0, instances: 1}
+  - {id: otel-collector, kind: trace collector, version: 0.133.0, instances: 1}
+  - {id: grafana, kind: query frontend, version: 12.1.1, instances: 1}
+states:
+  - {id: gateway-counters, owner: gateway, description: counters only; no event journal, persistence: process memory, copies: 1, replication: none}
+  - {id: orders-counters, owner: orders, description: counters only; no event journal, persistence: process memory, copies: 1, replication: none}
+  - {id: inventory-counters, owner: inventory, description: counters only; no event journal, persistence: process memory, copies: 1, replication: none}
+  - {id: prometheus-tsdb, owner: prometheus, description: samples and WAL; 6h or 256MB retention, persistence: Docker volume, copies: 1, replication: asynchronous remote_write to independent VM store; no HA}
+  - {id: vm-tsdb, owner: victoriametrics, description: samples; 1d retention, persistence: Docker volume, copies: 1, replication: none; single failure domain}
+  - {id: collector-debug, owner: otel-collector, description: debug trace output; rotated at 2 x 10MiB; no trace query API, persistence: Docker host log files, copies: 1, replication: none}
+  - {id: grafana-db, owner: grafana, description: SQLite settings and dashboards, persistence: Docker volume, copies: 1, replication: none}
+queues:
+  - {id: gateway-spans, owner: gateway, capacity: 2048 spans; batches of 512; 1s flush, persistence: process memory, overflow: drop; export timeout 2s; no retry}
+  - {id: orders-spans, owner: orders, capacity: 2048 spans; batches of 512; 1s flush, persistence: process memory, overflow: drop; export timeout 2s; no retry}
+  - {id: inventory-spans, owner: inventory, capacity: 2048 spans; batches of 512; 1s flush, persistence: process memory, overflow: drop; export timeout 2s; no retry}
+  - {id: remote-write, owner: prometheus, capacity: 1000 samples per shard; 1 to 2 shards, persistence: memory queue backed by TSDB WAL, overflow: backpressure WAL reader; replay limited by WAL retention}
+  - {id: collector-batch, owner: otel-collector, capacity: 512 spans per output batch; NOT a total queue bound, persistence: memory; no file storage extension, overflow: memory limiter refuses input; app drops failed export}
+connections:
+  - {from: gateway, to: orders, kind: request, protocol: HTTP, description: /work + W3C traceparent}
+  - {from: orders, to: inventory, kind: request, protocol: HTTP, description: /work + W3C traceparent}
+  - {from: prometheus, to: gateway, kind: telemetry, protocol: HTTP pull, description: /metrics every 5s}
+  - {from: prometheus, to: orders, kind: telemetry, protocol: HTTP pull, description: /metrics every 5s}
+  - {from: prometheus, to: inventory, kind: telemetry, protocol: HTTP pull, description: /metrics every 5s}
+  - {from: prometheus, to: otel-collector, kind: telemetry, protocol: HTTP pull, description: internal metrics every 5s}
+  - {from: gateway, to: gateway-spans, kind: telemetry, protocol: in-process}
+  - {from: orders, to: orders-spans, kind: telemetry, protocol: in-process}
+  - {from: inventory, to: inventory-spans, kind: telemetry, protocol: in-process}
+  - {from: gateway-spans, to: otel-collector, kind: telemetry, protocol: OTLP protobuf over HTTP, description: /v1/traces}
+  - {from: orders-spans, to: otel-collector, kind: telemetry, protocol: OTLP protobuf over HTTP, description: /v1/traces}
+  - {from: inventory-spans, to: otel-collector, kind: telemetry, protocol: OTLP protobuf over HTTP, description: /v1/traces}
+  - {from: otel-collector, to: collector-batch, kind: telemetry, protocol: in-process}
+  - {from: collector-batch, to: collector-debug, kind: telemetry, protocol: debug exporter stderr}
+  - {from: prometheus, to: remote-write, kind: telemetry, protocol: WAL reader}
+  - {from: remote-write, to: victoriametrics, kind: replication, protocol: Prometheus remote_write v1, description: HTTP snappy protobuf /api/v1/write}
+  - {from: grafana, to: victoriametrics, kind: query, protocol: HTTP PromQL, description: default dashboard datasource}
+  - {from: grafana, to: prometheus, kind: query, protocol: HTTP PromQL, description: optional comparison datasource}

@@ -11,6 +11,8 @@ A hands-on engineering laboratory repository for studying systems observability,
 | [01_telemetry_model_signals](01_telemetry_model_signals/README.md) | Telemetry Signals and Event Context | Strongly-typed attributes, resource identity, signal envelope, event time vs ingest time, trace propagation. |
 | [02_metrics_registry_cardinality](02_metrics_registry_cardinality/README.md) | Metric Contracts and Cardinality | Atomic lock-free Counter/Gauge, bounded label schemas, high-cardinality blast radius, Prometheus text exposition. |
 | [03_slo_error_budget_burn_rate](03_slo_error_budget_burn_rate/README.md) | SLI, SLO, Error Budgets, and Burn Rates | Multi-window burn-rate alerting, tail latency tradeoffs (Mean vs p99 vs Threshold-Ratio), missing/late sample imputation. |
+| [04_observability_stack_architecture_failure](04_observability_stack_architecture_failure/README.md) | Stack Architecture and Failure Modes | Component state ownership, in-memory queueing, architecture inspector CLI, and forensic evidence loss during backend outages. |
+| [11_inverted_index_postings_sketches](11_inverted_index_postings_sketches/README.md) | Inverted Index, Postings & Sketches | Inverted index, leapfrog postings intersection, Bloom filters, HyperLogLog, Count-Min Sketch, and regex expansion OOM. |
 
 ---
 
@@ -19,20 +21,30 @@ A hands-on engineering laboratory repository for studying systems observability,
 The repository is configured as a multi-module Go workspace. A top-level [`Makefile`](Makefile) provides standard targets:
 
 ```bash
-# Run all unit tests across active modules (weeks 1-3)
+# Run all unit tests across active modules (weeks 1-4, 11)
 make test
 
 # Run a specific week's test suite
 make test-week01
 make test-week02
 make test-week03
+make test-week04
+make test-week11
 
 # Run individual lab simulations
 make lab-week01
 make lab-week02
 make lab-week03
+make lab-week11
 
-# Run week 02 memory & cardinality benchmark
+# Run standalone CLI tools
+make diagram-week04
+make cardinality-tool
+
+# Run performance benchmarks
+make bench-week02
+make bench-week11
+```
 make bench-week02
 ```
 
@@ -76,4 +88,33 @@ make bench-week02
   ```bash
   make test-week03
   make lab-week03
+  ```
+
+### Week 04: Observability Stack Architecture & Failure Modes
+- **Location:** [`04_observability_stack_architecture_failure/`](04_observability_stack_architecture_failure)
+- **Problem:** Who owns state across a distributed telemetry stack, what happens when components restart, and why a healthy dashboard after an outage does not mean incident evidence survived.
+- **Components:**
+  - `architecture`: data model validating component state ownership, in-memory queueing capacities, and connection topologies.
+  - `architecture-inspector`: CLI parsing YAML stack topology models and rendering Mermaid sequence and flow diagrams.
+  - `lab`: Docker Compose topology (gateway, orders, inventory, Prometheus, VictoriaMetrics, OTel Collector, Grafana) and automated failure drill verifying forensic evidence loss.
+- **Commands:**
+  ```bash
+  make test-week04
+  make diagram-week04
+  ```
+
+### Week 11: Inverted Index, Postings Lists & Probabilistic Sketches
+- **Location:** [`11_inverted_index_postings_sketches/`](11_inverted_index_postings_sketches)
+- **Problem:** How TSDB engines index millions of time series, why postings intersection order dictates query performance, how probabilistic sketches (Bloom, HLL, Count-Min) track high cardinality in bounded memory, and how near-universal regex expansions trigger catastrophic process OOMs.
+- **Components:**
+  - `index`: inverted index, multi-way leapfrogging `Intersect` and K-way min-heap `Union`, query execution with selectivity-ordered matcher optimization.
+  - `probabilistic`: Kirsch-Mitzenmacher `BloomFilter` ($O(1)$ disk check pruning), `HyperLogLog` ($p=14$, 16 KB, ~0.81% SE) with LinearCounting correction, and `CountMinSketch` for heavy hitter detection.
+  - `lab`: 10,000,000 synthetic series dataset with Zipfian skew, comparative order benchmark, exact vs HLL memory analysis, and regex expansion OOM failure drill.
+  - `cmd/cardinality-tool`: standalone CLI analyzer computing the TSDB Index Cost Model and reporting heavy hitters.
+- **Commands:**
+  ```bash
+  make test-week11
+  make lab-week11
+  make bench-week11
+  make cardinality-tool
   ```

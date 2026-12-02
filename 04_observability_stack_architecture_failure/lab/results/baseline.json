@@ -1,0 +1,141 @@
+{
+  "recorded_at": "2026-09-18T13:12:06.062313+00:00",
+  "duration_seconds": 60.00187487504445,
+  "target_rps": 20,
+  "completed_requests": 1200,
+  "achieved_rps": 19.999375061179887,
+  "statuses": {
+    "200": 1200
+  },
+  "application": {
+    "gateway": {
+      "series": 4,
+      "exposition_bytes": 549,
+      "completed_requests_delta": 1200.0
+    },
+    "orders": {
+      "series": 4,
+      "exposition_bytes": 549,
+      "completed_requests_delta": 1200.0
+    },
+    "inventory": {
+      "series": 4,
+      "exposition_bytes": 551,
+      "completed_requests_delta": 1200.0
+    }
+  },
+  "scrape_interval_seconds": 5,
+  "application_samples_per_second": 2.4,
+  "application_exposition_bytes_per_second_estimate": 329.8,
+  "collector_accepted_spans_delta": 6000.0,
+  "expected_spans": 6000,
+  "spans_per_workload_second": 99.99687530589944,
+  "prometheus_scrape_samples": [
+    {
+      "metric": {
+        "__name__": "scrape_samples_scraped",
+        "instance": "inventory:8080",
+        "job": "application"
+      },
+      "value": [
+        1789737126.077,
+        "4"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "scrape_samples_scraped",
+        "instance": "orders:8080",
+        "job": "application"
+      },
+      "value": [
+        1789737126.077,
+        "4"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "scrape_samples_scraped",
+        "instance": "gateway:8080",
+        "job": "application"
+      },
+      "value": [
+        1789737126.077,
+        "4"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "scrape_samples_scraped",
+        "instance": "otel-collector:8888",
+        "job": "collector"
+      },
+      "value": [
+        1789737126.077,
+        "50"
+      ]
+    }
+  ],
+  "vm_application_series": [
+    {
+      "metric": {},
+      "value": [
+        1789737126,
+        "3"
+      ]
+    }
+  ],
+  "remote_write_bytes_delta_including_drain": 34173.0,
+  "containers": [
+    {
+      "name": "/observability-lab04-gateway-1",
+      "image": "observability-lab04-service:1",
+      "image_id": "sha256:8d75918b2ed9866738f0f4132634429288bbed83b8d9558aa3fa2234eb48c5db",
+      "memory_limit_bytes": 134217728,
+      "nano_cpus": 250000000
+    },
+    {
+      "name": "/observability-lab04-grafana-1",
+      "image": "grafana/grafana:12.1.1",
+      "image_id": "sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d",
+      "memory_limit_bytes": 268435456,
+      "nano_cpus": 500000000
+    },
+    {
+      "name": "/observability-lab04-inventory-1",
+      "image": "observability-lab04-service:1",
+      "image_id": "sha256:8d75918b2ed9866738f0f4132634429288bbed83b8d9558aa3fa2234eb48c5db",
+      "memory_limit_bytes": 134217728,
+      "nano_cpus": 250000000
+    },
+    {
+      "name": "/observability-lab04-orders-1",
+      "image": "observability-lab04-service:1",
+      "image_id": "sha256:8d75918b2ed9866738f0f4132634429288bbed83b8d9558aa3fa2234eb48c5db",
+      "memory_limit_bytes": 134217728,
+      "nano_cpus": 250000000
+    },
+    {
+      "name": "/observability-lab04-otel-collector-1",
+      "image": "otel/opentelemetry-collector-contrib:0.133.0",
+      "image_id": "sha256:98274b756324abdb2473fa0c898247a246091e861e61d1548f9be483198eecea",
+      "memory_limit_bytes": 268435456,
+      "nano_cpus": 500000000
+    },
+    {
+      "name": "/observability-lab04-prometheus-1",
+      "image": "prom/prometheus:v3.5.0",
+      "image_id": "sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
+      "memory_limit_bytes": 536870912,
+      "nano_cpus": 500000000
+    },
+    {
+      "name": "/observability-lab04-victoriametrics-1",
+      "image": "victoriametrics/victoria-metrics:v1.122.0",
+      "image_id": "sha256:0156d3e9c4be6a29dbb45b6b551a1a09d48fed3858143f1e3e0ad16d6e875cc9",
+      "memory_limit_bytes": 536870912,
+      "nano_cpus": 500000000
+    }
+  ],
+  "passed": true
+}
