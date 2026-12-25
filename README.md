@@ -13,6 +13,7 @@ A hands-on engineering laboratory repository for studying systems observability,
 | [03_slo_error_budget_burn_rate](03_slo_error_budget_burn_rate/README.md) | SLI, SLO, Error Budgets, and Burn Rates | Multi-window burn-rate alerting, tail latency tradeoffs (Mean vs p99 vs Threshold-Ratio), missing/late sample imputation. |
 | [04_observability_stack_architecture_failure](04_observability_stack_architecture_failure/README.md) | Stack Architecture and Failure Modes | Component state ownership, in-memory queueing, architecture inspector CLI, and forensic evidence loss during backend outages. |
 | [11_inverted_index_postings_sketches](11_inverted_index_postings_sketches/README.md) | Inverted Index, Postings & Sketches | Inverted index, leapfrog postings intersection, Bloom filters, HyperLogLog, Count-Min Sketch, and regex expansion OOM. |
+| [12_timeseries_compression_columnar](12_timeseries_compression_columnar/README.md) | Time-Series Compression & Columnar Encodings | Bitstream I/O, Gorilla DoD & XOR, LEB128/ZigZag, RLE, Dictionary encoding, CRC32C block framing, streaming `Seek`, corruption/fuzz tests, and vendor-benchmark trap drill. |
 
 Interactive HTML explanations of course topics (in Russian) live in [`explain/`](explain/README.md).
 
@@ -23,7 +24,7 @@ Interactive HTML explanations of course topics (in Russian) live in [`explain/`]
 The repository is configured as a multi-module Go workspace. A top-level [`Makefile`](Makefile) provides standard targets:
 
 ```bash
-# Run all unit tests across active modules (weeks 1-4, 11)
+# Run all unit tests across active modules (weeks 1-4, 11-12)
 make test
 
 # Run a specific week's test suite
@@ -32,12 +33,15 @@ make test-week02
 make test-week03
 make test-week04
 make test-week11
+make test-week12
 
 # Run individual lab simulations
 make lab-week01
 make lab-week02
 make lab-week03
 make lab-week11
+make lab-week12
+make failure-week12
 
 # Run standalone CLI tools
 make diagram-week04
@@ -46,8 +50,8 @@ make cardinality-tool
 # Run performance benchmarks
 make bench-week02
 make bench-week11
-```
-make bench-week02
+make bench-week12
+make fuzz-week12
 ```
 
 ---
@@ -119,4 +123,20 @@ make bench-week02
   make lab-week11
   make bench-week11
   make cardinality-tool
+  ```
+
+### Week 12: Time-Series Compression & Columnar Encodings
+- **Location:** [`12_timeseries_compression_columnar/`](12_timeseries_compression_columnar)
+- **Problem:** How TSDB storage engines compress timestamps, floating-point values, and columnar labels with bounded memory and corruption resilience, how block size trades compression density against `Seek(targetTS)` latency, and why vendor compression benchmarks collapse on noisy production metrics.
+- **Components:**
+  - `bitstream`: MSB-first `BitWriter`/`BitReader` (1..64 bits) with strict EOF checks and zero panics.
+  - `tscompress`: Gorilla Delta-of-Delta timestamps, bit-exact Gorilla XOR `float64`, LEB128 Varint + ZigZag, RLE (`int64`/`string`), Dictionary (+ RLE) encoding, 36-byte CRC32C-framed blocks, zero-allocation streaming iterators + multi-block `SeriesReader.Seek`, plus corruption and `testing.F` fuzz tests.
+  - `lab` & `cmd/benchreport`: deterministic 5-dataset benchmark matrix (`smooth_counters`, `noisy_gauges`, `sparse_events`, `constants`, `latency_series`), `128`/`1024`/`8192` seek-granularity trade-off, and `--failure-scenario` reproducing the vendor-benchmark trap.
+- **Commands:**
+  ```bash
+  make test-week12
+  make lab-week12
+  make failure-week12
+  make bench-week12
+  make fuzz-week12
   ```
