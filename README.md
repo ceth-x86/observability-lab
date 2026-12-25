@@ -14,6 +14,8 @@ A hands-on engineering laboratory repository for studying systems observability,
 | [04_observability_stack_architecture_failure](04_observability_stack_architecture_failure/README.md) | Stack Architecture and Failure Modes | Component state ownership, in-memory queueing, architecture inspector CLI, and forensic evidence loss during backend outages. |
 | [11_inverted_index_postings_sketches](11_inverted_index_postings_sketches/README.md) | Inverted Index, Postings & Sketches | Inverted index, leapfrog postings intersection, Bloom filters, HyperLogLog, Count-Min Sketch, and regex expansion OOM. |
 
+Interactive HTML explanations of course topics (in Russian) live in [`explain/`](explain/README.md).
+
 ---
 
 ## Prerequisites and Quick Start

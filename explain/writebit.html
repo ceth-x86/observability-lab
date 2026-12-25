@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Как работает writeBit()</title>
+<meta name="claude:search" content="Интерактивный урок на русском о функции writeBit() из Prometheus TSDB: как программа дописывает один бит в поток байтов. Читатель шагает по коду, видит ленту из восьми клеток на байт, маску и счётчик count, ломает счётчик и отвечает на вопрос. Жёлтая перфолента, схемы и код на Go. Bit stream writer, Gorilla compression, bstream.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--y:light-dark(#ffcf33,#3a2f08);--bg:light-dark(#fff,#15130c);--ink:light-dark(#17150e,#f7f0dc);--mut:light-dark(#5c574a,#b9b19a);--tape:light-dark(#fff,#15130c);--line:light-dark(#17150e,#8d8468);--hole:light-dark(#17150e,#ffcf33);--on:light-dark(#fff,#17150e);--acc:light-dark(#1f3fe0,#93a8ff);--accbg:light-dark(#e3e8ff,#232b57);--bad:light-dark(#c01f2e,#ff8d8d);--code:light-dark(#f5f2e8,#211e14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.in{max-width:1080px;margin:auto}
+.y{background:var(--y)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance}
+h3{font-size:19px;margin:28px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--code);padding:14px 0;margin:0;font-size:14px;line-height:1.65;overflow-x:auto;border-radius:8px}
+pre span{display:block;padding:0 16px;white-space:pre;width:max-content;min-width:100%}
+pre .on{background:var(--acc);color:var(--bg)}
+.two{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.two{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.tape{background:var(--tape);border-radius:8px;padding:14px}
+.row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr)) 3.4em;gap:5px;margin-top:6px;align-items:center}
+.row>i{font-style:normal;text-align:center;font-size:13px;color:var(--mut)}
+.b{aspect-ratio:1;max-height:52px;width:100%;border-radius:50%;display:grid;place-items:center;font:600 17px ui-monospace,Menlo,Consolas,monospace;border:2px solid var(--line)}
+.b1{background:var(--hole);color:var(--on);border-color:var(--hole)}
+.free{border-style:dashed;opacity:.5;font-weight:400}
+.none{border-color:transparent;opacity:.35}
+.cur{outline:3px solid var(--acc);outline-offset:2px;opacity:1}
+.bad{border-color:var(--bad);color:var(--bad);border-style:solid;opacity:1}
+.hex{text-align:right;font-size:15px}
+.st{display:flex;flex-wrap:wrap;gap:6px 26px;margin:14px 0 0;font-size:15px}
+.st b{font-size:22px;margin-left:6px}
+.msg{min-height:5em;margin:14px 0}
+.q{display:flex;flex-wrap:wrap;gap:3px;margin:0 0 16px;font-size:15px}
+.q span{width:24px;height:30px;display:grid;place-items:center;border-radius:4px}
+.q .past{opacity:.45}.q .now{background:var(--acc);color:var(--bg);font-weight:700}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.seg{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:2px 16px;margin:0;max-width:760px}
+.seg dt{font:700 17px/1.6 ui-monospace,Menlo,Consolas,monospace}.seg dd{margin:0 0 8px}
+.mask{display:grid;grid-template-columns:4.5em repeat(8,minmax(0,1fr)) 3em;gap:3px;text-align:center;font:15px ui-monospace,Menlo,Consolas,monospace;max-width:560px;align-items:center}
+.mask span{padding:5px 0;border-radius:4px}.mask .o{background:var(--hole);color:var(--on);font-weight:700}.mask .z{color:var(--mut)}
+.mask .c{text-align:left}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+.sm{font-size:14px;color:var(--mut)}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+</style></head><body>
+<header class="y"><div class="in">
+<h1>Как writeBit() дописывает один бит</h1>
+<p>Память адресуется байтами: записать «просто один бит» процессор не умеет. А сжатие метрик в Prometheus хочет тратить на повторившееся значение ровно один бит. <code>writeBit()</code> закрывает этот разрыв: держит в конце массива недописанный байт и помнит, сколько клеток в нём ещё свободно.</p>
+<div class="two">
+<div>
+<div class="q m" id="queue" aria-label="Очередь битов"></div>
+<div class="tape"><div id="tape"></div>
+<div class="st m"><span>count<b id="cnt"></b></span><span>len(stream)<b id="len"></b></span><span>маска<b id="msk"></b></span></div></div>
+</div>
+<div>
+<pre id="code"></pre>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="btn"><button id="back">Назад</button><button id="next" class="p">Вперёд</button><button id="call">Весь вызов</button><button id="auto">Авто</button><button id="reset">Сброс</button></div>
+<div class="btn" style="margin-top:8px"><button id="add0">Добавить 0</button><button id="add1">Добавить 1</button></div>
+</div></div>
+<p style="margin-top:18px">Каждая строка ленты — один байт. Чёрный (в тёмной теме жёлтый) кружок — записанная единица, сплошной контур — записанный ноль, пунктир — свободная клетка. Нажимай «Вперёд» и следи за двумя моментами: что происходит при <code>count = 0</code> и чем запись нуля отличается от записи единицы.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Откуда берутся эти 17 битов</h2>
+<p>Пример не случайный. Пусть метрика «длина очереди» снимается через равные интервалы, и её значение было 12, потом стало 24 и ещё раз 24. В сыром виде каждая точка занимает 16 байт: 8 на время и 8 на число <code>float64</code>. Prometheus вместо этого пишет только отличия от предыдущей точки. Две последние точки превращаются в такую цепочку:</p>
+<dl class="seg">
+<dt>0</dt><dd>Интервал не изменился, о времени больше сказать нечего.</dd>
+<dt>1</dt><dd>Значение изменилось (12 → 24).</dd>
+<dt>1</dt><dd>Дальше идёт описание того, где в 64 битах лежит отличие.</dd>
+<dt>01011</dt><dd>Перед отличием 11 нулевых битов.</dd>
+<dt>000001</dt><dd>Само отличие длиной 1 бит.</dd>
+<dt>1</dt><dd>Вот этот бит: <code>float64</code>-представления 12 и 24 различаются ровно в одном разряде.</dd>
+<dt>0</dt><dd>Следующая точка: интервал снова прежний.</dd>
+<dt>0</dt><dd>И значение прежнее, 24.</dd>
+</dl>
+<p>Итого 17 битов вместо 32 байт. Но куски получились длиной 1, 5, 6 битов, и границы байтов с ними не совпадают. Если округлять каждый кусок до байта, вся экономия исчезнет. Поэтому нужна операция, которая кладёт биты вплотную.</p>
+<p class="sm">Для наглядности лента начинается с пустого потока, это первое изменение значения в блоке, и все 17 битов пишутся по одному. Настоящий Prometheus куски по 5 и 6 битов пишет соседней функцией <code>writeBits()</code>. Байты получаются те же: <code>6b 06 00</code>, я сверил это запуском кода.</p>
+</div></section>
+
+<section class="y"><div class="in">
+<h2>Всё состояние — это два поля</h2>
+<div class="two"><div>
+<p><code>stream</code> хранит сами байты. <code>count</code> отвечает на вопрос «сколько правых клеток последнего байта ещё свободно». Это не число записанных битов, а остаток, поэтому он убывает: 8, 7, 6 … 0.</p>
+<p>Значение 0 читается двояко, и обе трактовки требуют одного и того же: либо поток пуст, либо последний байт заполнен. В любом случае писать некуда и нужен новый байт.</p>
+<p>Тип <code>bit</code> объявлен там же как <code>type bit bool</code>, а <code>one</code> и <code>zero</code> — его константы. Так в функцию нельзя случайно передать число 7.</p>
+</div><pre><span>type bstream struct {</span><span>    stream []byte</span><span>    count  uint8</span><span>}</span><span> </span><span>type bit bool</span><span> </span><span>const (</span><span>    zero bit = false</span><span>    one  bit = true</span><span>)</span></pre></div>
+</div></section>
+
+<section><div class="in">
+<h2>Что делает каждая строка</h2>
+<h3>1. Убедиться, что есть куда писать</h3>
+<p>При <code>count == 0</code> функция добавляет в конец байт <code>00000000</code> и объявляет свободными все 8 клеток. То, что байт именно нулевой, понадобится через два шага. <code>append</code> иногда выделяет массив побольше и копирует старый, но это случается редко, так что в среднем вызов остаётся дешёвым.</p>
+<h3>2. Найти нужную клетку</h3>
+<p>Биты кладутся слева направо, от старшего к младшему. Если свободно <code>count</code> правых клеток, то самая левая из них имеет номер <code>count - 1</code>, считая справа от нуля. Выражение <code>1 &lt;&lt; (count - 1)</code> берёт единицу и сдвигает её влево на столько позиций. Получается маска: байт, где единица стоит только в нужной клетке.</p>
+<div class="mask" id="masks"></div>
+<h3>3. Поставить единицу и не задеть соседей</h3>
+<p>Операция <code>|=</code> (побитовое ИЛИ с присваиванием) даёт 1 там, где единица была хотя бы в одном операнде. Вне нужной клетки в маске нули, а <code>x | 0 = x</code>, поэтому уже записанные биты сохраняются. Обычное присваивание <code>=</code> стёрло бы их.</p>
+<div class="tape m" style="border:2px solid var(--line);max-width:420px"><pre style="background:none;padding:0"><span>  00000<b>0</b>00   было, count = 3</span><span>| 00000<b>1</b>00   маска 1 &lt;&lt; 2</span><span>= 00000<b>1</b>00   стало</span></pre></div>
+<h3>4. Ноль записывается одним счётчиком</h3>
+<p>Для <code>zero</code> ветка <code>if bit</code> пропускается, и байт в памяти вообще не меняется. Ноль там уже лежит с момента <code>append</code>. Записанным его делает только <code>count--</code>: клетка перестаёт считаться свободной.</p>
+<p>Отсюда главное правило структуры: <strong>все свободные клетки последнего байта равны нулю</strong>. Если его нарушить, запись нуля сломается молча, потому что <code>writeBit(zero)</code> ничего не очищает.</p>
+</div></section>
+
+<section class="y"><div class="in">
+<h2>Сломай счётчик и посмотри на ленту</h2>
+<p>По самим байтам нельзя понять, где кончаются данные: записанный ноль и свободная клетка в памяти одинаковы. Знает об этом только <code>count</code>, а в сохранённый блок он не попадает. Представь, что процесс загрузил недописанный блок с диска и продолжил запись, забыв восстановить счётчик.</p>
+<p><label for="cut">Перезагрузка после <b id="cutn"></b> битов. Подвигай ползунок и найди два положения, где ошибка незаметна.</label></p>
+<input type="range" id="cut" min="1" max="16" value="11">
+<div class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))"><div><h3 style="margin-top:0">count восстановлен</h3><div class="tape" id="ok"></div></div><div><h3 style="margin-top:0">count = 0</h3><div class="tape" id="ko"></div></div></div>
+<p id="cutmsg" aria-live="polite" style="margin-top:14px"></p>
+<p>Prometheus защищается так: при создании <code>Appender</code> он декодирует блок до конца и берёт остаток непрочитанных битов: <code>c.b.count = it.br.valid</code>. А где остановиться, читатель узнаёт из числа точек, записанного в первых двух байтах блока.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Почему сделано так и где границы</h2>
+<h3>Почему не байт на бит</h3>
+<p>Массив <code>[]bool</code> избавил бы от масок, но в Go каждый <code>bool</code> занимает байт. Наши 17 битов стоили бы 17 байт вместо 3.</p>
+<h3>Почему слева направо</h3>
+<p>Первый записанный бит оказывается старшим, и числа вроде <code>01011</code> лежат на ленте в привычном виде. Читателю удобно загрузить 8 байт в одно число <code>uint64</code> и отрезать биты сверху. Обратный порядок тоже возможен, лишь бы писатель и читатель о нём договорились.</p>
+<h3>Когда writeBit() не подходит</h3>
+<p>Для одиночных флагов она идеальна. Но 64-битное число потребовало бы 64 вызовов с проверкой и изменением счётчика в каждом. <code>writeBits(u, n)</code> сначала дополняет начатый байт, затем кладёт целые байты и остаток: для 64 битов это не больше 9 записей в массив.</p>
+<h3>Одновременная запись и чтение</h3>
+<p>Внутри <code>writeBit()</code> нет блокировок: две горутины, пишущие в один поток, испортят и байт, и счётчик. С читателем тоньше. Уже заполненные байты не меняются, а последний ещё дописывается, поэтому <code>newBReader()</code> сразу копирует его себе и дальше читает копию.</p>
+<p class="sm">Источники, Prometheus v3.17.0: <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/bstream.go">bstream.go</a> (writeBit, writeBits, читатель) и <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a> (кодирование точек, восстановление count). Код основан на <a href="https://github.com/dgryski/go-tsz">go-tsz</a> Дамиана Гриски.</p>
+</div></section>
+
+<section class="y"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Последний байт потока равен <code>10110000</code>, <code>count = 3</code>. Вызываем <code>writeBit(one)</code>, <code>writeBit(one)</code>, <code>writeBit(zero)</code>. Каким станет байт, чему будет равен <code>count</code> и что произойдёт с памятью при следующем вызове?</p>
+<details><summary>Показать ответ</summary><p>Свободны три правые клетки. Маски 4 и 2 ставят две единицы, ноль только уменьшает счётчик. Байт станет <code>10110110</code>, <code>count = 0</code>. Следующий вызов, даже <code>writeBit(zero)</code>, добавит новый байт <code>00000000</code>, и после него <code>count</code> будет равен 7.</p></details>
+</div></div></section>
+
+<script>{
+const $=i=>document.getElementById(i),SRC='01101011000001100',MAX=32;
+const CODE=['func (b *bstream) writeBit(bit bit) {','    if b.count == 0 {','        b.stream = append(b.stream, 0)','        b.count = 8','    }','    i := len(b.stream) - 1','    if bit {','        b.stream[i] |= 1 << (b.count - 1)','    }','    b.count--','}'];
+const bin=n=>n.toString(2).padStart(8,'0'),hex=n=>'0x'+n.toString(16).padStart(2,'0').toUpperCase();
+let bits=SRC,at=0,timer=0;
+function build(){
+  const f=[{s:[],c:0,k:0,on:[],m:'Поток пуст: байтов нет, count = 0. Первый вызов writeBit() начнётся с проверки.'}];
+  let s=[],c=0;
+  [...bits].forEach((x,k)=>{
+    const add=(on,m,mask)=>f.push({s:[...s],c,k,on,m,mask}),who=`Вызов ${k+1}, writeBit(${x==='1'?'one':'zero'}). `;
+    if(c===0){
+      add([1],who+'count = 0, писать некуда. Условие истинно.');
+      s.push(0);c=8;add([2,3],'В конец добавлен нулевой байт, свободны все 8 клеток.');
+    }else add([1],who+`count = ${c}, место есть. Новый байт не нужен.`);
+    if(x==='1'){s[s.length-1]|=1<<(c-1);add([5,6,7],`Маска 1 << ${c-1} = ${1<<(c-1)}, то есть ${bin(1<<(c-1))}. Операция ИЛИ поставила единицу в выделенную клетку, остальные не тронула.`,1<<(c-1))}
+    else add([5,6],'Бит равен zero, тело if пропущено. Байт не меняется: в выделенной клетке уже лежит 0.');
+    c--;add([9],`count уменьшился до ${c}. `+(x==='1'?'Клетка занята.':'Только теперь ноль считается записанным.')+(c?'':' Байт заполнен, следующий вызов добавит новый.'));
+    f[f.length-1].end=1;
+  });
+  return f;
+}
+let F=build();
+function rows(s,c,cur,min,bad){
+  let h='<div class="row m">'+[128,64,32,16,8,4,2,1].map(w=>`<i>${w}</i>`).join('')+'<i></i></div>';
+  for(let r=0;r<Math.max(min,s.length);r++){
+    h+='<div class="row m">';
+    for(let j=0;j<8;j++){
+      if(r>=s.length){h+='<span class="b none">·</span>';continue}
+      const last=r===s.length-1,v=s[r]>>(7-j)&1,free=last&&j>=8-c;
+      h+=`<span class="b ${v?'b1':''} ${free&&!v?'free':''} ${cur&&last&&j===8-c?'cur':''} ${bad&&bad(r*8+j)?'bad':''}">${v}</span>`;
+    }
+    h+=`<span class="hex">${r<s.length?hex(s[r]):''}</span></div>`;
+  }
+  return h;
+}
+function draw(){
+  const f=F[at];
+  $('tape').innerHTML=rows(f.s,f.c,f.on.length&&!f.end,3);
+  $('cnt').textContent=f.c;$('len').textContent=f.s.length;$('msk').textContent=f.mask??'–';
+  $('msg').textContent=f.m;
+  $('code').innerHTML=CODE.map((l,i)=>`<span class="${f.on.includes(i)?'on':''}">${l.replace(/</g,'&lt;')}</span>`).join('');
+  $('queue').innerHTML=[...bits].map((b,i)=>`<span class="${at&&i===f.k?'now':at&&i<f.k?'past':''}">${b}</span>`).join('');
+  const end=at===F.length-1;
+  $('back').disabled=!at;$('next').disabled=$('call').disabled=end;
+  $('add0').disabled=$('add1').disabled=bits.length>=MAX;
+  $('auto').textContent=timer?'Пауза':'Авто';
+}
+const stop=()=>{clearInterval(timer);timer=0};
+const go=n=>{at=Math.max(0,Math.min(F.length-1,n));draw()};
+$('next').onclick=()=>{stop();go(at+1)};$('back').onclick=()=>{stop();go(at-1)};
+$('call').onclick=()=>{stop();let n=at+1;while(n<F.length-1&&!F[n].end)n++;go(n)};
+$('reset').onclick=()=>{stop();bits=SRC;F=build();go(0)};
+$('auto').onclick=()=>{
+  if(timer){stop();draw();return}
+  if(at===F.length-1)at=0;
+  timer=setInterval(()=>{if(at>=F.length-2)stop();go(at+1)},1100);draw();
+};
+for(const x of '01')$('add'+x).onclick=()=>{if(bits.length<MAX){bits+=x;F=build();draw()}};
+
+$('masks').innerHTML='<span class="c">count</span>'+[7,6,5,4,3,2,1,0].map(n=>`<span class="z">${n}</span>`).join('')+'<span></span>'+
+ [8,7,6,5,4,3,2,1].map(c=>`<span class="c">${c}</span>`+[...bin(1<<(c-1))].map(b=>`<span class="${b==='1'?'o':'z'}">${b}</span>`).join('')+`<span>${1<<(c-1)}</span>`).join('');
+
+function pack(cut){
+  const s=[];let c=0;
+  [...SRC].forEach((x,i)=>{if(i===cut)c=0;if(!c){s.push(0);c=8}if(x==='1')s[s.length-1]|=1<<(c-1);c--});
+  return {s,c};
+}
+function broke(){
+  const n=+$('cut').value,a=pack(-1),b=pack(n),gap=(8-n%8)%8;
+  $('cutn').textContent=n;
+  $('ok').innerHTML=rows(a.s,a.c,0,4);
+  $('ko').innerHTML=rows(b.s,b.c,0,4,p=>p>=n&&p<n+gap);
+  $('cutmsg').textContent=gap?`Лишних нулей: ${gap} (обведены красным). Читатель примет их за данные, и всё после бита ${n} расшифруется неверно.`:`После ${n} битов последний байт заполнен целиком, настоящий count тоже 0. Ошибка не проявилась, поэтому тест с такой длиной её не поймает.`;
+}
+$('cut').oninput=broke;
+
+function start(d){
+  if(typeof d.bits==='string'&&/^[01]{1,32}$/.test(d.bits)){bits=d.bits;F=build()}
+  if(d.cut)$('cut').value=d.cut;
+  go(Number.isInteger(d.at)?d.at:F.findIndex(f=>f.k===13&&f.mask));broke();
+}
+start({});
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({bits,at,cut:+$('cut').value}));
+hot?.ready?.(d=>{if(d&&d.bits)start(d)});
+}</script></body></html>
