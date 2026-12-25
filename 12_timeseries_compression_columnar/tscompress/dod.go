@@ -10,14 +10,16 @@ import (
 type DoDStats struct {
 	Samples     int
 	ZeroDoD     int // prefix 0 (1 bit)
-	Bucket7Bit  int // prefix 10 + 7 bits [-63, 64]
-	Bucket9Bit  int // prefix 110 + 9 bits [-255, 256]
-	Bucket12Bit int // prefix 1110 + 12 bits [-2047, 2048]
+	Bucket14Bit int // prefix 10 + 14 bits [-8191, 8192]
+	Bucket17Bit int // prefix 110 + 17 bits [-65535, 65536]
+	Bucket20Bit int // prefix 1110 + 20 bits [-524287, 524288]
 	Bucket64Bit int // prefix 1111 + 64 bits (fallback)
 	TotalBits   int
 }
 
 // EncodeDoDTimestamps encodes a slice of int64 timestamps using Gorilla Delta-of-Delta.
+// Bucket widths are 14/17/20 bits, the ranges Prometheus uses for its XOR chunks: timestamps here
+// are in milliseconds, while the 7/9/12-bit buckets of the Gorilla paper assume seconds.
 // Modular 64-bit arithmetic is used so every int64 sequence (including negative deltas
 // and math.MinInt64/math.MaxInt64 transitions) round-trips losslessly.
 func EncodeDoDTimestamps(ts []int64) ([]byte, DoDStats, error) {
@@ -49,30 +51,30 @@ func EncodeDoDTimestamps(ts []int64) ([]byte, DoDStats, error) {
 		case dod == 0:
 			bw.WriteBit(0)
 			stats.ZeroDoD++
-		case dod >= -63 && dod <= 64:
+		case dod >= -8191 && dod <= 8192:
 			if err := bw.WriteBits(0b10, 2); err != nil {
 				return nil, stats, err
 			}
-			if err := bw.WriteBits(uint64(dod+63), 7); err != nil {
+			if err := bw.WriteBits(uint64(dod+8191), 14); err != nil {
 				return nil, stats, err
 			}
-			stats.Bucket7Bit++
-		case dod >= -255 && dod <= 256:
+			stats.Bucket14Bit++
+		case dod >= -65535 && dod <= 65536:
 			if err := bw.WriteBits(0b110, 3); err != nil {
 				return nil, stats, err
 			}
-			if err := bw.WriteBits(uint64(dod+255), 9); err != nil {
+			if err := bw.WriteBits(uint64(dod+65535), 17); err != nil {
 				return nil, stats, err
 			}
-			stats.Bucket9Bit++
-		case dod >= -2047 && dod <= 2048:
+			stats.Bucket17Bit++
+		case dod >= -524287 && dod <= 524288:
 			if err := bw.WriteBits(0b1110, 4); err != nil {
 				return nil, stats, err
 			}
-			if err := bw.WriteBits(uint64(dod+2047), 12); err != nil {
+			if err := bw.WriteBits(uint64(dod+524287), 20); err != nil {
 				return nil, stats, err
 			}
-			stats.Bucket12Bit++
+			stats.Bucket20Bit++
 		default:
 			if err := bw.WriteBits(0b1111, 4); err != nil {
 				return nil, stats, err
@@ -178,11 +180,11 @@ func readDoD(br *bitstream.BitReader) (int64, error) {
 		return 0, err
 	}
 	if b == 0 {
-		v, err := br.ReadBits(7)
+		v, err := br.ReadBits(14)
 		if err != nil {
 			return 0, err
 		}
-		return int64(v) - 63, nil
+		return int64(v) - 8191, nil
 	}
 
 	b, err = br.ReadBit()
@@ -190,11 +192,11 @@ func readDoD(br *bitstream.BitReader) (int64, error) {
 		return 0, err
 	}
 	if b == 0 {
-		v, err := br.ReadBits(9)
+		v, err := br.ReadBits(17)
 		if err != nil {
 			return 0, err
 		}
-		return int64(v) - 255, nil
+		return int64(v) - 65535, nil
 	}
 
 	b, err = br.ReadBit()
@@ -202,11 +204,11 @@ func readDoD(br *bitstream.BitReader) (int64, error) {
 		return 0, err
 	}
 	if b == 0 {
-		v, err := br.ReadBits(12)
+		v, err := br.ReadBits(20)
 		if err != nil {
 			return 0, err
 		}
-		return int64(v) - 2047, nil
+		return int64(v) - 524287, nil
 	}
 
 	v, err := br.ReadBits(64)

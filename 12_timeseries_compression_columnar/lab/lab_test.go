@@ -60,16 +60,16 @@ func TestFailureScenarioShowsDegradation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunFailureScenario: %v", err)
 	}
-	if len(metrics) != 3 {
-		t.Fatalf("expected 3 scenarios, got %d", len(metrics))
+	if len(metrics) != 5 {
+		t.Fatalf("expected 5 scenarios, got %d", len(metrics))
 	}
-	// Verify noisy gauge degrades by at least 4x vs vendor demo, and noisy+jitter degrades even further (>5x).
+	// Verify noisy gauge degrades by at least 4x vs vendor demo, and noisy+irregular+out-of-order degrades even further (>5x).
 	if metrics[1].DegradationVsDemo < 4.0 {
 		t.Fatalf("expected noisy gauge degradation >= 4x vs demo, got %.2fx (demo=%.2f B/s, noisy=%.2f B/s)",
 			metrics[1].DegradationVsDemo, metrics[0].BytesPerSample, metrics[1].BytesPerSample)
 	}
-	if metrics[2].DegradationVsDemo < 5.0 {
-		t.Fatalf("expected noisy+jitter degradation >= 5x vs demo, got %.2fx", metrics[2].DegradationVsDemo)
+	if metrics[4].DegradationVsDemo < 5.0 {
+		t.Fatalf("expected noisy+irregular+out-of-order degradation >= 5x vs demo, got %.2fx", metrics[4].DegradationVsDemo)
 	}
 
 	var buf bytes.Buffer

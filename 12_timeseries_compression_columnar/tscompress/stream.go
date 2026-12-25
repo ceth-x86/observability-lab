@@ -382,6 +382,8 @@ func (sr *SeriesReader) Next() bool {
 
 // Seek locates the first block with MaxTS >= targetTS via binary search over block headers
 // and linearly decodes inside only that block until TS >= targetTS.
+// It assumes timestamps are sorted. On out-of-order data it returns the first point in storage order
+// with TS >= targetTS, which may be a different point even if targetTS itself is stored.
 func (sr *SeriesReader) Seek(targetTS int64) bool {
 	sr.lastSeekDecoded = 0
 	if sr.err != nil || len(sr.blocks) == 0 {

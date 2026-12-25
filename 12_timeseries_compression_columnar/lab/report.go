@@ -285,6 +285,26 @@ func RunCompressionMatrix(datasets []Dataset, blockSize int, minBenchDur time.Du
 				}
 			}
 
+			// Gorilla XOR on the same rounded microseconds the integer codecs get. Comparing them with
+			// XOR over the full float64 milliseconds would credit the codec for the rounding.
+			if ds.Name == "latency_series" {
+				rounded := make([]float64, n)
+				for i, v := range ds.IntValues {
+					rounded[i] = float64(v)
+				}
+				if err := addRow(ds.Name, "gorilla-xor-us", n, n*8,
+					func() ([][]byte, int, error) {
+						return chunkBlocks(rounded, blockSize, func(chunk []float64) ([]byte, error) {
+							b, _, err := tscompress.EncodeFloatBlock(chunk, 0, int64(len(chunk)))
+							return b, err
+						})
+					},
+					func(blocks [][]byte) error { return streamFloatBlocks(blocks, n) },
+				); err != nil {
+					return nil, err
+				}
+			}
+
 			// Varint+ZigZag directly on sparse events / constants / latency.
 			if ds.Name == "sparse_events" || ds.Name == "latency_series" {
 				if err := addRow(ds.Name, "varint-zigzag-i64", n, n*8,
@@ -369,6 +389,29 @@ func RunCompressionMatrix(datasets []Dataset, blockSize int, minBenchDur time.Du
 	}
 
 	return rows, nil
+}
+
+func streamFloatBlocks(blocks [][]byte, expected int) error {
+	count := 0
+	var sink float64
+	for _, b := range blocks {
+		it, err := tscompress.NewFloatIterator(b)
+		if err != nil {
+			return err
+		}
+		for it.Next() {
+			sink += it.Value()
+			count++
+		}
+		if it.Err() != nil {
+			return it.Err()
+		}
+	}
+	_ = sink
+	if count != expected {
+		return fmt.Errorf("decoded %d != %d", count, expected)
+	}
+	return nil
 }
 
 func streamInt64Blocks(blocks [][]byte, expected int) error {

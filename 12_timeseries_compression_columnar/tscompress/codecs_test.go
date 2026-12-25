@@ -19,15 +19,15 @@ func TestDoDTimestampsRoundTrip(t *testing.T) {
 		{"negative_deltas", []int64{1000, 900, 800, 500, 500, 1200, -500, -10000}},
 		{"all_dod_buckets", []int64{
 			0,
-			100,            // d1 = 100
-			200,            // dod = 0
-			200 + 164,      // d = 164, dod = +64 (7-bit max)
-			364 + 101,      // d = 101, dod = -63 (7-bit min)
-			465 + 357,      // d = 357, dod = +256 (9-bit max)
-			822 + 102,      // d = 102, dod = -255 (9-bit min)
-			924 + 2150,     // d = 2150, dod = +2048 (12-bit max)
-			3074 + 103,     // d = 103, dod = -2047 (12-bit min)
-			3177 + 1000000, // 64-bit fallback
+			100,     // d1 = 100
+			200,     // dod = 0
+			8492,    // d = 8292, dod = +8192 (14-bit max)
+			8593,    // d = 101, dod = -8191 (14-bit min)
+			74230,   // d = 65637, dod = +65536 (17-bit max)
+			74332,   // d = 102, dod = -65535 (17-bit min)
+			598722,  // d = 524390, dod = +524288 (20-bit max)
+			598825,  // d = 103, dod = -524287 (20-bit min)
+			1123217, // d = 524392, dod = +524289 (64-bit fallback)
 		}},
 		{"min_max_int64", []int64{
 			math.MinInt64,
@@ -84,6 +84,31 @@ func TestDoDTimestampsRoundTrip(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDoDBucketBoundaries pins the bucket chosen at each edge, which a round trip alone cannot show.
+func TestDoDBucketBoundaries(t *testing.T) {
+	const header = 128 // first timestamp + first delta
+	cases := []struct {
+		dod  int64
+		bits int
+	}{
+		{0, 1},
+		{-8191, 16}, {8192, 16},
+		{-8192, 20}, {8193, 20}, {-65535, 20}, {65536, 20},
+		{-65536, 24}, {65537, 24}, {-524287, 24}, {524288, 24},
+		{-524288, 68}, {524289, 68},
+	}
+	for _, tc := range cases {
+		ts := []int64{0, 15_000, 30_000 + tc.dod}
+		_, stats, err := EncodeDoDTimestamps(ts)
+		if err != nil {
+			t.Fatalf("dod %d: %v", tc.dod, err)
+		}
+		if got := stats.TotalBits - header; got != tc.bits {
+			t.Errorf("dod %d: got %d bits, want %d", tc.dod, got, tc.bits)
+		}
 	}
 }
 
