@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Алерты по burn rate</title>
+<meta name="claude:search" content="Интерактивный урок на русском о multi-window multi-burn-rate алертах. Читатель выбирает сбой, меняет долю ошибок и длительность и сравнивает на общей шкале времени, когда срабатывают и гаснут пять правил. Тёмно-зелёный график burn rate с окнами 5 минут, 1 час и 6 часов, вывод порога 14,4, правило PromQL. Error budget alerting, SRE Workbook.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.rows{display:grid;gap:7px;margin-top:6px}
+.r{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}.r span{font-size:15px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px}.r span em{font-style:normal;color:var(--mut)}
+.t{height:20px;margin:0 50px 0 38px;background:var(--soft);position:relative;border-radius:3px;overflow:hidden}
+.t i{position:absolute;top:0;bottom:0;background:var(--lime);min-width:3px}.t.e i{background:var(--cor)}.t u{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+.t.k{outline:2px solid var(--lime);outline-offset:1px}
+#chart{height:270px}
+.wins{display:grid;gap:14px;max-width:900px}.wins div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.wins u{display:block;height:22px;background:var(--bg);border-radius:3px;position:relative;text-decoration:none;overflow:hidden}.wins i{position:absolute;right:0;top:0;bottom:0;background:var(--acc)}
+</style></head><body>
+<header><div class="in">
+<h1>Когда из-за ошибок пора будить человека</h1>
+<p>Бюджет ошибок при SLO 99,9% тратится всегда, хотя бы по чуть-чуть. Алерт должен отличить обычный расход от опасного, сработать быстро и замолчать, когда всё починили. Ниже один и тот же сбой видят пять правил. Выбери сбой и сравни полосы.</p>
+<div class="btn" id="pre"></div>
+<div class="two" style="margin-top:14px"><div><label for="er">Доля ошибок во время сбоя: <b id="ern"></b></label><input type="range" id="er" min="0" max="100" value="100"></div>
+<div><label for="du">Длительность: <b id="dun"></b></label><input type="range" id="du" min="0" max="100" value="10"></div></div>
+<svg id="chart" role="img" aria-label="Burn rate в трёх окнах по времени"></svg>
+<div class="rows" id="rows"></div>
+<label for="cur" class="sm" style="display:block;margin-top:12px">Передвинь момент времени: <b id="curn"></b></label>
+<input type="range" id="cur" min="0" max="1000" value="250">
+<div class="btn"><button id="auto" class="p">Проиграть</button></div>
+<div class="figs" id="figs"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Модель: ровный трафик, до сбоя ошибок нет, правила вычисляются непрерывно. Настоящий Prometheus добавит задержку опроса и вычисления правил, обычно до минуты или двух.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Burn rate: во сколько раз быстрее нормы</h2>
+<p>При SLO 99,9% разрешён 1 отказ на 1000 попыток. Если отказывает ровно один из тысячи, месячного бюджета хватит как раз на месяц. Если 14 из тысячи, запас уходит в 14 раз быстрее. Это число и есть burn rate:</p>
+<pre><code>burn rate = доля ошибок / (1 − SLO) = 0,0144 / 0,001 = 14,4</code></pre>
+<p>Оно удобно тем, что не зависит от самой цели. Burn rate 1 всегда означает «в темпе», 2 — «кончится к середине срока», каким бы ни был SLO.</p>
+<h3>Откуда взялось 14,4</h3>
+<p>Это не измеренная константа, а ответ на вопрос «какой расход за час уже стоит ночного звонка». В SRE Workbook отправной точкой взяты 2% месячного бюджета. В 30 днях 720 часов, значит при обычном темпе за час уходит 1/720 бюджета, около 0,14%. Чтобы за час ушло 2%, темп должен быть выше в</p>
+<pre><code>порог = доля бюджета × период SLO / окно = 0,02 × 720 ч / 1 ч = 14,4</code></pre>
+<p>Если для тебя повод встать ночью — 5% за час, порог будет 36. Число меняется вместе с решением и с длиной периода: для 28 дней те же 2% дают 13,44.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему простые правила не справляются</h2>
+<h3>Порог по ошибкам за 5 минут</h3>
+<p>Самая прямая идея: ошибок больше 0,1% — звоним. Выбери «Короткий всплеск»: правило сработает, хотя потрачено около четверти процента бюджета. Такой алерт может срабатывать каждый день, пока месячная цель спокойно выполняется, и его перестают читать.</p>
+<h3>Добавить <code>for: 1h</code></h3>
+<p><code>for</code> требует, чтобы условие было истинным при каждой проверке целый час. Всплески исчезли, но возникли две новые беды. Полный отказ ждёт тот же час, что и лёгкая деградация, а за час полного отказа сгорает 139% месячного бюджета. И достаточно одной проверки ниже порога, чтобы отсчёт начался заново. Включи «Мигающий сбой»: он тратит бюджет часами, а правило молчит.</p>
+<h3>Считать burn rate за час</h3>
+<p>Окно в час само учитывает и силу, и длительность. Чем больше ошибок, тем быстрее среднее за час доходит до порога:</p>
+<pre><code>время до срабатывания = порог × (1 − SLO) × окно / доля ошибок
+
+100% ошибок:   14,4 × 0,001 × 60 мин / 1     ≈ 52 с
+ 10% ошибок:   14,4 × 0,001 × 60 мин / 0,1   ≈ 8 мин 38 с
+1,44% ошибок:  ровно 60 мин, а меньше 1,44% правило не сработает</code></pre>
+<p>Осталась одна проблема. Сбой кончился, а ошибки ещё почти час лежат в окне. На «Полном отказе» третья полоса тянется намного дальше самого сбоя. Дежурный не понимает, помогло ли исправление, а новый сбой в этот час не даст нового сигнала.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Два окна отвечают на два вопроса</h2>
+<p>Рядом с длинным окном ставят короткое с тем же порогом и требуют оба условия сразу.</p>
+<div class="wins"><div><span><strong>Длинное, 1 час.</strong> Потрачено ли достаточно, чтобы это было важно?</span><u><i style="width:100%"></i></u></div><div><span><strong>Короткое, 5 минут.</strong> Продолжается ли это прямо сейчас?</span><u><i style="width:8.33%"></i></u></div></div>
+<p style="margin-top:16px">При начале сбоя короткое окно достигает порога раньше длинного, поэтому обнаружение не задерживается. После починки оно первым опускается ниже порога, и через 5 минут алерт гаснет, хотя длинное ещё высоко. Поставь момент времени на графике сразу после конца сбоя и сравни два числа.</p>
+<p>Короткое окно обычно берут в 12 раз короче длинного. Это практическое правило, а не формула: окно должно быть достаточно коротким для быстрого отбоя, но вмещать хотя бы несколько опросов метрик.</p>
+<p>У быстрого отбоя есть обратная сторона. На «Мигающем сбое» пара загорается и гаснет вместе с каждой волной ошибок. Помогает <code>keep_firing_for</code>: правило горит ещё заданное время после того, как условие перестало выполняться. Цена та же, что у длинного окна, только выбираешь её сам: отбой приходит позже.</p>
+<h2 style="margin-top:36px">Несколько порогов ловят разные сбои</h2>
+<p>Часовое правило никогда не заметит 0,8% ошибок: burn rate 8 ниже 14,4. При этом бюджет закончится меньше чем за четыре дня. Опусти порог, и часовое окно станет шумным. Вместо этого добавляют пары для более медленных сбоев:</p>
+<dl>
+<dt>1 ч и 5 мин, порог 14,4</dt><dd>2% бюджета за час. Быстрый и сильный сбой, звонок дежурному.</dd>
+<dt>6 ч и 30 мин, порог 6</dt><dd>5% бюджета за 6 часов. Умеренный и долгий сбой, тоже звонок.</dd>
+<dt>3 дня и 6 ч, порог 1</dt><dd>10% бюджета за 3 дня. Медленная утечка: не звонок, а задача на рабочее время.</dd>
+</dl>
+<pre><code>groups:
+  - name: checkout-slo
+    rules:
+      - alert: CheckoutBudgetBurn
+        expr: |
+          (
+            checkout:error_ratio:rate1h  &gt; (14.4 * 0.001)
+            and
+            checkout:error_ratio:rate5m  &gt; (14.4 * 0.001)
+          )
+          or
+          (
+            checkout:error_ratio:rate6h  &gt; (6 * 0.001)
+            and
+            checkout:error_ratio:rate30m &gt; (6 * 0.001)
+          )
+        labels:
+          severity: page</code></pre>
+<p>Имена вроде <code>checkout:error_ratio:rate1h</code> — это recording rules: заранее вычисленные отношения «плохие / валидные» за нужное окно. Без них каждая проверка заново читала бы шесть часов исходных рядов. Долю для каждого окна считают из счётчиков. Усреднять готовые пятиминутные доли нельзя: тихая минута получила бы тот же вес, что и минута пик.</p>
+<p>Сильный сбой включит и звонок, и задачу. Чтобы не получить два уведомления об одном, в Alertmanager настраивают inhibition: активный <code>page</code> подавляет <code>ticket</code> того же сервиса.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Где схема перестаёт работать</h2>
+<h3>Мало запросов</h3>
+<p>За час пришло 10 запросов, один не удался. Это 10% ошибок и burn rate 100, хотя пострадал один человек. Требование «не меньше 100 событий» убирает шум, но создаёт слепую зону: настоящий ночной отказ тоже промолчит. Другие варианты: синтетические запросы, объединение похожих сервисов, более длинное окно или менее строгая цель.</p>
+<h3>Слишком мягкая цель</h3>
+<p>Доля ошибок не бывает больше 100%, поэтому burn rate не превышает <code>1 / (1 − SLO)</code>. При SLO 90% это 10, и порог 14,4 недостижим даже при полном отказе. Правило выглядит настроенным и не сработает никогда.</p>
+<h3>Слишком строгая цель</h3>
+<p>При 99,999% полный отказ сжигает месячный бюджет за 26 секунд. Никакой алерт не успеет. Здесь помогают постепенная выкатка, изоляция и автоматическое переключение, а алерт нужен, чтобы человек узнал о случившемся.</p>
+<h3>Метрики пропали вместе с сервисом</h3>
+<p>Если рядов нет, сравнение с порогом ничего не вернёт, и алерт не загорится. А уже горящий может погаснуть, будто всё починили. Поэтому рядом нужен отдельный алерт на отсутствие данных. Как отличить «ошибок нет» от «данных нет», разбирает следующий урок.</p>
+<p class="sm">Источники: <a href="https://sre.google/workbook/alerting-on-slos/">SRE Workbook, Alerting on SLOs</a> (пороги, окна, малый трафик) и <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus, Alerting rules</a> (<code>for</code>, <code>keep_firing_for</code>).</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>SLO 99,5% за 30 дней, правила с парами 1 ч / 5 мин (14,4) и 6 ч / 30 мин (6). После релиза ровно 4% запросов стали падать, и это продолжается. Какая пара сработает, примерно через сколько, и сколько бюджета к этому моменту уйдёт?</p>
+<details><summary>Показать ответ</summary><p>Burn rate = 0,04 / 0,005 = 8. Первая пара молчит, потому что 8 меньше 14,4. Вторая сработает, когда среднее за 6 часов дойдёт до 6: 6 / 8 × 6 ч = 4,5 часа. Получасовое окно к тому времени давно показывает 8. За 4,5 часа уйдёт 8 × 4,5 / 720 = 5% бюджета, ровно столько, на сколько рассчитана пара. Если 4,5 часа ожидания тебя не устраивают, менять нужно решение о допустимой потере, и порог изменится вместе с ним.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),B=.001,DT=.01;
+const PRE=[['Полный отказ',1,10,0],['Короткий всплеск',.05,2,0],['Тлеющий сбой',.008,480,0],['Мигающий сбой',.3,180,1]];
+let st={er:1,du:10,fl:0,cur:.25},D,timer=0;
+// Для каждого окна (мин) считаем burn rate через префиксные суммы ошибок.
+function sim({er,du,fl}){
+  const pre=Math.max(5,du*.08),end=pre+du+Math.max(100,du*.25),n=Math.ceil(end/DT),sum=new Float64Array(n+1);
+  for(let i=0;i<n;i++){const t=(i+.5)*DT-pre,on=t>=0&&t<du&&(!fl||t%10<5);sum[i+1]=sum[i]+(on?er*DT:0)}
+  const burn=(i,w)=>{const k=Math.round(w/DT);return Math.max(0,sum[i]-(i>k?sum[i-k]:0))/w/B};
+  const R=[['Ошибок больше 0,1% за 5 мин',i=>burn(i,5)>1+1e-9],['То же условие и for: 1h',null],['Burn rate за 1 ч больше 14,4',i=>burn(i,60)>14.4],['1 ч и 5 мин больше 14,4',i=>burn(i,60)>14.4&&burn(i,5)>14.4],['6 ч и 30 мин больше 6',i=>burn(i,360)>6&&burn(i,30)>6]];
+  let since=-1;R[1][1]=i=>{if(R[0][1](i)){if(since<0)since=i;return(i-since)*DT>=60}since=-1;return false};
+  const rules=R.map(([t,f])=>{const iv=[];let a=-1;for(let i=0;i<=n;i++){const x=f(i);if(x&&a<0)a=i;if(!x&&a>=0){iv.push([a*DT,i*DT]);a=-1}}if(a>=0)iv.push([a*DT,end]);return{t,iv}});
+  return{pre,end,n,burn,rules,spent:sum[n]/(B*43200)*100,fail:pre+du};
+}
+self.simBurn=sim;
+const num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const dur=m=>{if(m*60<1)return'1 с';if(m<1)return Math.round(m*60)+' с';if(m<10){const s=Math.round(m*60);return Math.floor(s/60)+' мин'+(s%60?' '+s%60+' с':'')}m=Math.round(m);return m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+m%60+' мин':'')};
+const toEr=v=>10**(-3+3*v/100),frEr=e=>(Math.log10(e)+3)/3*100,toDu=v=>Math.max(1,Math.round(720**(v/100))),frDu=d=>Math.log(d)/Math.log(720)*100;
+const W=[[5,'#ff8d7a','5 мин'],[60,'#e6f5c8','1 ч'],[360,'#7fd0ff','6 ч']];
+function chart(){
+  const s=$('chart'),w=s.clientWidth,h=270,l=38,r=w-50,top=12,bot=h-26,lo=-1,hi=3;
+  const x=t=>l+(r-l)*t/D.end,y=b=>bot-(bot-top)*(Math.log10(Math.max(b,.1))-lo)/(hi-lo);
+  let o=`<rect x="${x(D.pre)}" y="${top}" width="${x(D.fail)-x(D.pre)}" height="${bot-top}" fill="#ff6f59" opacity=".22"/>`;
+  for(const v of [.1,1,10,100,1000])o+=`<line x1="${l}" x2="${r}" y1="${y(v)}" y2="${y(v)}" stroke="#5d8a80" stroke-width=".7"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end" font-size="13" fill="#bdd5cc">${num(v)}</text>`;
+  for(const v of [14.4,6])o+=`<line x1="${l}" x2="${r}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 5"/><text x="${r+6}" y="${y(v)+(v>10?0:9)}" font-size="13" fill="#fff">${num(v)}</text>`;
+  const pts=Math.min(1400,D.n);
+  W.forEach(([m,c])=>{let d='';for(let j=0;j<=pts;j++){const i=Math.round(j/pts*D.n);d+=(j?'L':'M')+x(i*DT).toFixed(1)+' '+y(D.burn(i,m)).toFixed(1)}o+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>`});
+  o+=`<line x1="${x(st.cur*D.end)}" x2="${x(st.cur*D.end)}" y1="${top}" y2="${bot}" stroke="#fff" stroke-width="1.5"/>`;
+  let lx=l;W.forEach(([,c,t])=>{o+=`<rect x="${lx}" y="${h-13}" width="16" height="4" fill="${c}"/><text x="${lx+21}" y="${h-7}" font-size="13" fill="#fff">${t}</text>`;lx+=72});
+  o+=`<text x="${r}" y="${h-7}" text-anchor="end" font-size="13" fill="#bdd5cc">${w>480?'burn rate, логарифмическая шкала':'burn rate'}</text>`;
+  s.innerHTML=o;
+}
+function strips(){
+  const p=t=>t/D.end*100;
+  const bar=(t,note,iv,c)=>`<div class="r"><span>${t}<em>${note}</em></span><div class="t ${c}">${iv.map(([a,b])=>`<i style="left:${p(a)}%;width:${p(b-a)}%"></i>`).join('')}<u style="left:${st.cur*100}%"></u></div></div>`;
+  $('rows').innerHTML=bar('Сам сбой',dur(st.du),[[D.pre,D.fail]],'e')+D.rules.map((r,i)=>{
+    const f=r.iv[0],z=r.iv.at(-1);
+    const tail=z&&z[1]<D.end-1e-6?z[1]>=D.fail?', отбой через '+dur(z[1]-D.fail)+' после сбоя':', отбой до конца сбоя':'';
+    return bar(r.t,f?'через '+dur(f[0]-D.pre)+tail:'молчит',r.iv,i===3?'k':'')}).join('');
+}
+function now(){
+  const t=st.cur*D.end,i=Math.round(st.cur*D.n),rel=t-D.pre;
+  $('curn').textContent=rel<0?'до сбоя':rel<=st.du?dur(rel)+' от начала сбоя':dur(rel-st.du)+' после конца сбоя';
+  $('figs').innerHTML=W.map(([m,,l])=>`<div><b>${num(D.burn(i,m),D.burn(i,m)<10?2:0)}</b><span>burn rate за ${l}</span></div>`).join('')+`<div><b>${num(D.spent,D.spent<1?2:1)}%</b><span>месячного бюджета за весь сбой</span></div>`;
+  const a=D.burn(i,60)>14.4,b=D.burn(i,5)>14.4;
+  $('msg').textContent=a&&b?'Оба окна выше 14,4: расход значительный и продолжается. Пара «1 ч и 5 мин» горит.':a?'Час всё ещё выше 14,4, но последние 5 минут уже спокойны. Правило с одним окном горело бы дальше, пара молчит.':b?'Последние 5 минут плохие, но за час потрачено ещё мало. Пара ждёт подтверждения от длинного окна.':'Оба окна ниже 14,4. '+(D.rules[4].iv.some(([p,q])=>t>=p&&t<q)?'Зато горит медленная пара «6 ч и 30 мин».':'Пара «1 ч и 5 мин» молчит.');
+}
+function draw(re){
+  if(re)D=sim(st);
+  $('pre').innerHTML=PRE.map((p,i)=>`<button id="p${i}" data-p="${i}" aria-pressed="${st.er===p[1]&&st.du===p[2]&&st.fl===p[3]}">${p[0]}</button>`).join('');
+  $('ern').textContent=num(st.er*100,2)+'%'+(st.fl?' (5 мин есть, 5 мин нет)':'');$('dun').textContent=dur(st.du);$('cur').value=st.cur*1000;
+  $('auto').textContent=timer?'Пауза':'Проиграть';
+  chart();strips();now();
+}
+const stop=()=>{clearInterval(timer);timer=0};
+const at=()=>{D=sim(st);st.cur=Math.min(1,(D.fail+Math.min(12,st.du))/D.end)};
+const sync=()=>{$('er').value=frEr(st.er);$('du').value=frDu(st.du)};
+$('pre').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();const p=PRE[b.dataset.p];st={er:p[1],du:p[2],fl:p[3]};at();sync();draw();$(b.id).focus()};
+$('er').oninput=()=>{stop();st.er=+toEr(+$('er').value).toPrecision(2);st.fl=0;draw(1)};
+$('du').oninput=()=>{stop();st.du=toDu(+$('du').value);st.fl=0;draw(1)};
+$('cur').oninput=()=>{stop();st.cur=$('cur').value/1000;draw()};
+$('auto').onclick=()=>{if(timer)stop();else{if(st.cur>=1)st.cur=0;timer=setInterval(()=>{st.cur=Math.min(1,st.cur+.006);if(st.cur>=1)stop();draw()},60)}draw()};
+at();sync();draw();
+const ro=new ResizeObserver(()=>chart());ro.observe($('chart'));
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&d.er>0&&d.du>0){st=d;sync();draw(1)}});
+}</script></body></html>

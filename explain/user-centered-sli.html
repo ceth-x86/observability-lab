@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>SLI от пользователя</title>
+<meta name="claude:search" content="Интерактивный урок на русском о пользовательском SLI: что считать хорошим и валидным событием и где ставить счётчик. Читатель выбирает поломку и точку измерения и видит на сетке из 100 попыток, какие отказы не попали в знаменатель. Тёмно-зелёная схема пути запроса, код на Go. Service level indicator, good events, valid events.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin:0 0 6px;position:relative}
+.path div{position:relative;border:1.5px solid var(--line);border-radius:6px;padding:10px 4px;text-align:center;font-weight:600;font-size:15px}
+.path div+div::before{content:"→";position:absolute;left:-20px;top:9px;width:18px;color:var(--mut)}
+.path .on{background:var(--lime);color:#00463c;border-color:var(--lime)}
+.path .brk{border:2.5px dashed var(--cor)}
+.path small{display:block;font-weight:400;font-size:13px;line-height:1.3}
+@media(max-width:480px){.path div{font-size:13px}.path small{display:none}.path{gap:16px}.path div+div::before{left:-16px}}
+.grid{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px}
+.grid i{aspect-ratio:1;border-radius:3px;display:grid;place-items:center;font:700 13px/1 system-ui;color:#00463c}
+@media(max-width:480px){.grid{grid-template-columns:repeat(10,minmax(0,1fr));max-width:320px}}
+.ok{background:var(--lime)}.no{background:var(--cor);color:#2b0600!important}.un{border:1.5px solid #8fb3aa;color:#fff!important}.lost{outline:2px solid #fff;outline-offset:-2px;background:repeating-linear-gradient(45deg,var(--cor) 0 4px,#7a2d22 4px 8px);color:#fff!important}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin:12px 0 0;padding:0;list-style:none}.key li{display:flex;gap:7px;align-items:center;margin:0}.key i{width:18px;height:18px;border-radius:3px;display:grid;place-items:center;font:700 12px/1 system-ui;color:#00463c;flex:none}
+</style></head><body>
+<header><div class="in">
+<h1>Почему SLI зелёный, а заказы не оформляются</h1>
+<p>SLI (service level indicator) отвечает на один вопрос: какая доля попыток пользователя удалась. Считается он простым делением, а врёт обычно из-за того, что неудачная попытка не попала в знаменатель. Сломай сервис и посмотри, кто это заметит.</p>
+<div class="two"><div>
+<div class="ctl"><b>Что сломалось</b><div class="btn" id="sc"></div></div>
+<div class="ctl"><b>Где стоит счётчик</b><div class="btn" id="pt"></div></div>
+<div class="ctl"><b>Что считаем валидным</b><div class="btn" id="fl"></div></div>
+</div><div>
+<div class="path" id="path"></div>
+<div class="grid" id="grid" role="img" aria-label="100 событий по результату"></div>
+<ul class="key"><li><i class="ok">✓</i>удалось</li><li><i class="no">×</i>отказ, учтён</li><li><i class="lost">?</i>отказ, счётчик его не засчитал</li><li><i class="un">·</i>не попытка пользователя</li></ul>
+</div></div>
+<div class="figs"><div><b id="real"></b><span>на самом деле удалось пользователям</span></div><div><b id="sli"></b><span>показывает SLI</span></div><div><b id="frac"></b><span>хорошие / валидные</span></div><div><b id="gap"></b><span>отказов мимо SLI</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Числа придуманы для урока: в каждом сценарии 100 событий.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Начинаем с фразы, а не с метрики</h2>
+<p>Самый короткий путь к плохому SLI: открыть список метрик и выбрать подходящую. Так получается показатель того, что легко измерить. CPU может быть 95% при довольных пользователях, а процесс может отвечать <code>up = 1</code> и не принять ни одного заказа.</p>
+<p>Поэтому порядок обратный. Возьмём интернет-магазин и пройдём его целиком:</p>
+<ol>
+<li><strong>Результат для человека.</strong> «Я нажал „Оформить“ и увидел номер заказа».</li>
+<li><strong>Событие.</strong> Одна попытка оформления. Её можно посчитать, у неё есть начало и исход.</li>
+<li><strong>Условие успеха.</strong> Заказ создан, и человек получил подтверждение.</li>
+<li><strong>Источник данных.</strong> Только теперь выбираем, какой счётчик видит и попытку, и её исход.</li>
+</ol>
+<p>Первые три шага описывают, <em>что</em> мы измеряем (в SRE Workbook это спецификация SLI). Четвёртый описывает, <em>как</em> (реализация). У одной спецификации бывает несколько реализаций с разной ценой и разными слепыми зонами. Именно их ты переключал кнопками «Где стоит счётчик».</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Каждое событие проходит два вопроса</h2>
+<div class="two"><div>
+<h3 style="margin-top:0">1. Валидное ли оно?</h3>
+<p>То есть отвечает ли сервис за его исход. Проверка балансировщика <code>/healthz</code> не является попыткой оформить заказ. Опечатка в номере карты тоже не вина сервиса. Такие события не идут ни в числитель, ни в знаменатель.</p>
+<h3>2. Хорошее ли оно?</h3>
+<p>Из валидных отбираем те, где условие успеха выполнено. Всё остальное валидное считается плохим, и отдельного счётчика для этого не нужно: <code>плохие = валидные − хорошие</code>.</p>
+</div><div>
+<svg viewBox="0 0 460 250" role="img" aria-label="Из 100 событий 93 валидных, из них 92 хороших">
+<g fill="none" stroke="var(--line)" stroke-width="1.5"><rect x="1" y="1" width="458" height="248" rx="8"/></g>
+<rect x="14" y="46" width="350" height="190" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>
+<rect x="28" y="92" width="238" height="130" rx="6" fill="var(--acc)"/>
+<g fill="var(--ink)" font-size="16"><text x="16" y="30">Все события: 100</text><text x="28" y="76" font-weight="700">Валидные: 93</text><text x="278" y="152" fill="var(--bad)" font-weight="700">Плохие: 1</text><text x="376" y="130" font-size="14">Опечатки 4</text><text x="376" y="152" font-size="14">Пробы 3</text></g>
+<text x="44" y="164" font-size="20" font-weight="700" fill="var(--bg)">Хорошие: 92</text></svg>
+<p class="sm" style="margin-top:10px">Сценарий «Всё работает». Площади условные. SLI = 92 / 93 ≈ 98,9%.</p>
+</div></div>
+<p>Числитель обязан быть частью знаменателя. Если хорошие события считает один компонент, а валидные другой, отношение может превысить 100% или просесть без единого отказа, просто из-за разного охвата.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как отказ исчезает из знаменателя</h2>
+<p>Включи наверху «Процесс падает» и счётчик в обработчике. SLI останется около 98%, хотя заказ не оформили 40 человек. Причина видна в коде, который выглядит совершенно нормально:</p>
+<pre><code>func (s *Server) Checkout(w http.ResponseWriter, r *http.Request) {
+    code := s.createOrder(w, r)               // процесс убит здесь
+    s.requests.WithLabelValues(code).Inc()    // сюда не дошли
+}</code></pre>
+<p>Счётчик увеличивается после ответа. Процесс убил OOM killer, строка не выполнилась, и события нет ни среди плохих, ни среди валидных. Вместо <code>52 / 93</code> получается <code>52 / 53</code>. Чем хуже сервису, тем меньше знаменатель, и тем спокойнее график.</p>
+<h3>Почему не хватит переставить строку</h3>
+<p>Первая мысль: считать попытку в начале, а результат в <code>defer</code>. От паники это спасает: <code>defer</code> при ней выполняется. От убитого процесса нет. Счётчик живёт в его памяти, и всё, что накопилось после последнего опроса Prometheus, пропадает вместе с ней. При <code>scrape_interval: 15s</code> это до 15 секунд как раз самых важных событий.</p>
+<p>Надёжнее, когда исход записывает тот, кто переживёт отказ. Балансировщик ждал ответ, не дождался и записал 502 или 504. Для него это такое же законченное событие, как и успех.</p>
+<h3>У каждой точки своя слепая зона</h3>
+<dl>
+<dt>Обработчик</dt><dd>Знает бизнес-результат: заказ создан или нет. Не знает о запросах, которые до него не дошли или умерли вместе с ним.</dd>
+<dt>Балансировщик</dt><dd>Видит падения и таймауты приложения. Не видит сломанный DNS и сеть до себя, а ответ 200 с текстом ошибки внутри примет за успех.</dd>
+<dt>Клиент</dt><dd>Ближе всех к правде, но данные шумные: закрытые вкладки, чужой Wi-Fi, старые версии. Если у клиента нет сети, событие придёт поздно или не придёт вовсе. В симуляторе клиент идеален, в жизни нет.</dd>
+<dt>Синтетическая проба</dt><dd>Сама создаёт событие, поэтому работает и ночью без трафика. Проверяет только тот путь, который ты запрограммировал.</dd>
+</dl>
+<p>Обычно основной SLI берут с балансировщика, а клиентские данные и пробы используют, чтобы поймать расхождение. Если два источника разошлись, это само по себе повод разбираться.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Где граница валидного, приходится решать</h2>
+<h3>4xx не всегда вина пользователя</h3>
+<p>Правило «4xx исключаем» удобно, пока релиз не сломал форму. Включи этот сценарий: сервер честно отвечает 400, фильтр честно выбрасывает эти ответы, SLI почти идеален. Так же обманывают 401 от сломанной авторизации и 429 от собственного лимита. Поэтому за долей исключённых событий следят отдельно. Её скачок означает, что под видом «невалидных» прячется отказ.</p>
+<h3>Попытка и HTTP-запрос не одно и то же</h3>
+<p>Клиент получил две ошибки, повторил, и третий запрос прошёл. По запросам это 1 из 3, по попыткам пользователя 1 из 1. Верно и то и другое, но вопросы разные. Первое число показывает состояние сервиса и нагрузку от повторов, второе отвечает, получил ли человек заказ. Для пользовательского SLI ближе второе, только в него стоит добавить время: заказ за 40 секунд с тремя повторами успехом не выглядит.</p>
+<h3>Исключать плохое задним числом нельзя</h3>
+<p>Соблазнительно убрать из знаменателя «это упал платёжный провайдер, не мы». Для пользователя разницы нет, заказа он не получил. Критерий валидности пишут до инцидента и по свойствам запроса, а не по тому, кто виноват в отказе.</p>
+<h3>А почему не uptime</h3>
+<p>Бинарное «сервис работает» не описывает частичный отказ. Если одна из десяти реплик отвечает ошибкой, сервис одновременно и работает, и нет. Доля событий даёт честные 90%, а при неравномерном трафике ещё и сама учитывает, что минута в час пик задела больше людей, чем минута ночью.</p>
+<p class="sm">Источники: <a href="https://sre.google/workbook/implementing-slos/">SRE Workbook, Implementing SLOs</a> и <a href="https://sre.google/sre-book/service-level-objectives/">SRE Book, Service Level Objectives</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Файловый сервис считает SLI загрузок на балансировщике: хорошие — ответы 2xx, валидные — все ответы, кроме 4xx. После релиза крупные файлы обрываются по лимиту размера: сервер отвечает <code>413 Payload Too Large</code> там, где раньше принимал. Из 1000 загрузок 300 получили 413, ещё 7 получили 500. Что покажет SLI, что чувствуют пользователи и что изменить, чтобы это заметить?</p>
+<details><summary>Показать ответ</summary><p>Валидных останется 700, хороших 693, SLI = 99%. На самом деле удались 693 загрузки из 1000, то есть 69,3%. Код 413 исключён как «ошибка клиента», хотя изменился сервис. Нужно считать файл разрешённого продуктом размера валидным независимо от кода ответа, то есть судить по свойству запроса. И отдельно следить за долей исключённых событий: её скачок до 30% выдал бы проблему сразу.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const S={n:{t:'Всё работает',ok:92,err:1,lost:0,net:0,form:0,b:-1},c:{t:'Процесс падает',ok:52,err:1,lost:40,net:0,form:0,b:2},d:{t:'Пропала сеть до нас',ok:70,err:1,lost:0,net:22,form:0,b:1},f:{t:'Релиз сломал форму',ok:52,err:1,lost:0,net:0,form:40,b:2}};
+const P={h:{t:'В обработчике',i:2,see:{ok:1,err:1,form:1}},l:{t:'На балансировщике',i:1,see:{ok:1,err:1,form:1,lost:1}},c:{t:'У клиента',i:0,see:{ok:1,err:1,form:1,lost:1,net:1}}};
+const F={v:'Только попытки людей',a:'Всё подряд'};
+let st={s:'c',p:'h',f:'v'};
+const pc=x=>x.toLocaleString('ru',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+// Исход каждого класса событий: засчитан хорошим, плохим или не учтён.
+function calc({s,p,f}){
+  const e=S[s],see=P[p].see,all=f==='a';
+  let good=e.ok,bad=e.err;
+  if(see.lost)bad+=e.lost;
+  if(see.net)bad+=e.net;
+  if(p==='c')bad+=e.form;          // клиент судит по результату
+  else if(all)good+=e.form;        // «не 5xx» принято за успех
+  const extra=all?4+(p==='c'?0:3):0; // опечатки и пробы
+  good+=extra;
+  const hidden=e.err+e.lost+e.net+e.form-bad;
+  return {good,valid:good+bad,hidden,extra,real:e.ok/(e.ok+e.err+e.lost+e.net+e.form)*100,sli:good/(good+bad)*100};
+}
+self.calcSLI=calc;
+function note(r){
+  const {s,p,f}=st;let m;
+  if(s==='n')m='Отказов почти нет, все точки измерения согласны. По спокойному дню нельзя понять, хорош ли SLI: разница видна только во время поломки.';
+  else if(s==='c')m=p==='h'?'40 запросов начались, но процесс умер раньше, чем увеличил счётчик. Их нет и в знаменателе, поэтому доля почти не изменилась.':'Счётчик живёт вне упавшего процесса. Он не дождался ответа и записал отказ, так что все 40 событий учтены.';
+  else if(s==='d')m=p==='c'?'Только клиент знает о попытках, которые не дошли до серверов.':'22 попытки не добрались до нас. С нашей стороны это выглядит как небольшое падение трафика, а не как ошибки.';
+  else m=p==='c'?'Клиент судит по результату: номера заказа нет, значит попытка не удалась. Код ответа ему не важен.':f==='v'?'Ответы 400 отброшены как ошибки пользователя, хотя форму сломал релиз. SLI не заметил 40 отказов.':'Ответ 400 не похож на 5xx, поэтому 40 отказов попали прямо в хорошие события.';
+  if(f==='a')m+=` В расчёт добавлены опечатки${p==='c'?'':' и пробы'} (${r.extra}): они разбавляют отказы и поднимают SLI.`;
+  return m;
+}
+function draw(){
+  for(const [id,o,k] of [['sc',S,'s'],['pt',P,'p'],['fl',F,'f']])$(id).innerHTML=Object.entries(o).map(([v,x])=>`<button id="${id}-${v}" data-k="${k}" data-v="${v}" aria-pressed="${st[k]===v}">${x.t||x}</button>`).join('');
+  const e=S[st.s],p=P[st.p],r=calc(st);
+  $('path').innerHTML=['Клиент','Балансировщик','Обработчик','База'].map((t,i)=>`<div class="${i===p.i?'on':''} ${i===e.b?'brk':''}">${i===1?'Баланси­ровщик':i===2?'Обра­ботчик':t}<small>${i===p.i?'счётчик':i===e.b?'сбой':'&nbsp;'}</small></div>`).join('');
+  const c=[];const add=(n,k,g)=>{for(let i=0;i<n;i++)c.push(`<i class="${k}">${g}</i>`)};
+  const badOr=(n,seen)=>add(n,seen?'no':'lost',seen?'×':'?');
+  add(e.ok,'ok','✓');badOr(e.err,1);badOr(e.lost,p.see.lost);badOr(e.net,p.see.net);badOr(e.form,st.p==='c');add(100-c.length,'un','·');
+  $('grid').innerHTML=c.join('');
+  $('real').textContent=pc(r.real);$('sli').textContent=pc(r.sli);$('sli').className=r.hidden?'neg':'pos';
+  $('frac').textContent=r.good+' / '+r.valid;$('gap').textContent=r.hidden;$('gap').className=r.hidden?'neg':'pos';
+  $('msg').textContent=note(r);
+}
+document.querySelector('header').addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]');if(!b)return;st[b.dataset.k]=b.dataset.v;draw();$(b.id).focus()});
+draw();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&S[d.s]&&P[d.p]&&F[d.f]){st=d;draw()}});
+}</script></body></html>
