@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Колонки, кэш-линии и NULL</title>
+<meta name="claude:search" content="Интерактивный урок на русском о колоночной раскладке и хранении NULL. Читатель выбирает колонки запроса и видит, какие кэш-линии читаются при строчной и колоночной раскладке, затем вычёркивает значения и сравнивает маску, плотный массив и значение-заглушку. Голубая страница с картой памяти. Column store, validity bitmap, definition levels, sentinel.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#86c8ff,#0d304d);--acc:light-dark(#0a5699,#8ccbff)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+.map{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.map i{font:13px/26px ui-monospace,Menlo,Consolas,monospace;font-style:normal;text-align:center;background:var(--soft);border-radius:3px}
+.map .ln{background:light-dark(#cbe6fd,#1c4568)}.map .us{background:var(--acc);color:var(--bg);font-weight:700}
+.cols button{min-width:5.5em;padding:8px 10px}
+.arr{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:4px 0 12px}@media(max-width:700px){.arr{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.arr>*{font:14px/1 ui-monospace,Menlo,Consolas,monospace;min-height:34px;display:grid;place-items:center;border-radius:4px;background:var(--soft);padding:0;border:0;color:var(--ink)}
+.arr button{min-height:44px;border:2px solid var(--line);background:var(--bg)}.arr .nl{background:light-dark(#ffe0dc,#54231f);color:var(--bad)}.arr .hit{outline:3px solid var(--acc);outline-offset:-1px}.arr .no{opacity:.25}
+</style></head><body>
+<header><div class="in">
+<h1>Почему один столбец читается дешевле целой строки</h1>
+<p>Процессор не берёт из памяти отдельные 8 байт. Он загружает кэш-линию, обычно 64 байта подряд. Поэтому важно не только сколько данных нужно запросу, но и что лежит рядом с ними. Ниже таблица из 16 строк и 8 полей. Выбери поля, которые читает запрос.</p>
+<div class="btn cols" id="cols"></div>
+<div class="btn"><button id="one"></button></div>
+<div class="two">
+<div class="panel"><h3 style="margin-top:0">По строкам</h3><div class="map" id="mr"></div></div>
+<div class="panel"><h3 style="margin-top:0">По колонкам</h3><div class="map" id="mc"></div></div>
+</div>
+<div class="figs" id="figs"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Каждый ряд клеток — одна кэш-линия, 8 значений по 8 байт. Светлым залито то, что загрузилось, тёмным то, что действительно нужно. Подпись «b3» значит: поле b, строка 3.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Локальность: полезные байты рядом с полезными</h2>
+<p>В строчной раскладке поля одной записи лежат подряд. Запрос «средняя длительность за час» берёт одно поле из восьми, но вместе с ним в кэш приезжают остальные семь. Семь восьмых пропускной способности памяти тратится впустую. В колоночной раскладке рядом лежат значения того же поля, и каждая линия полезна целиком.</p>
+<p>Это даёт три разных выигрыша, которые легко спутать:</p>
+<dl>
+<dt>Меньше чтения с диска</dt><dd>Ненужные колонки лежат в других местах, и к ним просто не обращаются. Из 100 колонок запрос читает три.</dd>
+<dt>Лучше сжатие</dt><dd>Соседи одного типа и похожи друг на друга. Именно на это рассчитаны разности, XOR и RLE. В строчной раскладке после времени идёт имя сервиса, и предсказывать нечего.</dd>
+<dt>Быстрее вычисления</dt><dd>Одинаковые числа лежат плотным массивом, и одна векторная инструкция (SIMD) обрабатывает сразу несколько.</dd>
+</dl>
+<p>Обратная сторона видна на кнопке «Одна строка целиком». Колоночная раскладка собирает запись из восьми мест, а строчная берёт одну линию. Поэтому «покажи весь лог по идентификатору» — неудобный запрос для колоночной базы, и <code>SELECT *</code> в ней дорогой.</p>
+<h3>Вставка тоже дороже</h3>
+<p>Добавить одну запись в колоночную таблицу значит дописать в каждую колонку. Поэтому такие системы копят строки в памяти и пишут большими пачками. В TSDB то же самое устроено ещё строже: временной ряд — это две колонки, метки времени и значения, и они накапливаются в чанке или блоке, прежде чем попасть на диск.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что положить на место, где значения нет</h2>
+<p>Плотный массив хорош тем, что i-й элемент лежит по адресу i × 8. Но иногда значения нет: поле не заполнили, у запроса не было ошибки. Нажимай на клетки, чтобы убрать значение, и смотри, как три способа хранят один и тот же столбец.</p>
+<div class="arr" id="src"></div>
+<label for="ix">Прочитать элемент: <b id="ixn"></b></label><input type="range" id="ix" min="0" max="15" value="10">
+<h3>Маска и плотный массив</h3><div class="arr" id="a1"></div><div class="arr" id="a2"></div><p id="t1"></p>
+<h3>Маска и только существующие значения</h3><div class="arr" id="b1"></div><div class="arr" id="b2"></div><p id="t2"></p>
+<h3>Заглушка 0 вместо NULL</h3><div class="arr" id="z1"></div><p id="t3"></p>
+</div></section>
+
+<section><div class="in">
+<h2>У каждого способа своя цена</h2>
+<h3>Маска и плотный массив</h3>
+<p>Так делают Arrow и ClickHouse. На месте NULL лежит что угодно, а отдельная <strong>маска</strong> говорит, можно ли ему верить. Доступ по номеру остаётся мгновенным, но каждая операция теперь читает два потока. Arrow тратит на элемент один бит. ClickHouse хранит маску отдельным файлом и предупреждает в документации, что <code>Nullable</code> почти всегда замедляет работу. Сама маска обычно хорошо сжимается: это длинные серии одинаковых значений.</p>
+<h3>Маска и только существующие значения</h3>
+<p>Так делает Parquet. Пропуски не занимают места в данных, а маска, там она называется definition levels, сжата через RLE. Тысяча NULL подряд — это одна серия и ни одного значения. Зато номер строки больше не равен номеру значения: чтобы найти элемент i, нужно посчитать существующие до него.</p>
+<h3>Заглушка</h3>
+<p>Можно договориться, что пропуск — это 0, −1 или пустая строка. Второго потока нет, и всё быстро. Но теперь «ошибок было ноль» и «число ошибок неизвестно» неразличимы, и среднее по столбцу выше меняется. Заглушка безопасна, только если это значение не может встретиться по-настоящему и каждый запрос о ней знает.</p>
+<p>У <code>float64</code> есть особенная заглушка: <code>NaN</code>, «не число». Prometheus использует один конкретный набор битов NaN как метку «ряд закончился» (stale marker). Но в XOR-потоке такая точка резко отличается от соседей и стоит дорого.</p>
+<h3>В метриках чаще всего нет самой точки</h3>
+<p>Если опрос не удался, в чанке не появляется «NULL в 12:03», там просто нет записи с этим временем. Пропуск виден по меткам времени, и вторая разность честно за него платит. Таблице логов так нельзя: там строка есть, а поля в ней нет.</p>
+<p class="sm">Источники: <a href="https://arrow.apache.org/docs/format/Columnar.html">Arrow Columnar Format</a>; <a href="https://github.com/apache/parquet-format/blob/master/README.md">Parquet, раздел Nulls</a>; <a href="https://clickhouse.com/docs/reference/data-types/nullable">ClickHouse, Nullable</a>. Размер кэш-линии 64 байта типичен для x86-64, на части ARM-процессоров он 128.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>В таблице спанов есть колонка <code>error_code</code>, UInt16. Ошибка бывает в одном спане из тысячи, код 0 сервисы никогда не отправляют. Выбирают между <code>Nullable(UInt16)</code> и обычным <code>UInt16</code> с нулём вместо пропуска. Что выберешь и как изменится запрос <code>avg(error_code)</code>? А если бы это была колонка <code>retry_count</code>?</p>
+<details><summary>Показать ответ</summary><p>Для <code>error_code</code> подходит ноль: настоящего нуля не бывает, смысл не теряется, а маску читать не нужно. Почти сплошные нули сожмутся до серий. Любой агрегат должен явно отбрасывать нули, иначе <code>avg</code> разделит сумму на все спаны, а не на ошибочные. Хотя среднее от кодов само по себе бессмысленно, та же ловушка ждёт <code>min</code> и <code>uniq</code>. У <code>retry_count</code> ноль — обычный ответ «повторов не было», поэтому заглушка 0 скрыла бы «не измеряли». Там нужен Nullable или значение, которого не бывает.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c);
+const F='abcdefgh',NM=['time','service','status','duration','bytes','host','region','user'];
+const V=[4,0,7,3,5,2,0,6,4,8,1,3,0,5,2,6];
+let st={c:[3],row:0,nul:[2,3,9],ix:10};
+function layout(){
+  const need=(f,r)=>st.row?r===5:st.c.includes(f),res=[];
+  for(const col of [0,1]){
+    const cell=[...Array(128)].map((_,k)=>col?[k>>4,k&15]:[k&7,k>>3]),ln=new Set;
+    cell.forEach(([f,r],k)=>need(f,r)&&ln.add(k>>3));
+    $(col?'mc':'mr').innerHTML=cell.map(([f,r],k)=>`<i class="${need(f,r)?'us':ln.has(k>>3)?'ln':''}">${F[f]}${r}</i>`).join('');
+    res.push(ln.size);
+  }
+  $('cols').innerHTML=NM.map((n,i)=>`<button id="c${i}" data-i="${i}" aria-pressed="${!st.row&&st.c.includes(i)}">${F[i]} ${n}</button>`).join('');
+  $('one').textContent='Одна строка целиком';$('one').setAttribute('aria-pressed',!!st.row);
+  const use=st.row?64:st.c.length*128,p=x=>x?num(use/(x*64)*100,0)+'%':'нет';
+  $('figs').innerHTML=`<div><b>${res[0]}</b><span>прочитано кэш-линий по строкам, полезно ${p(res[0])}</span></div><div><b>${res[1]}</b><span>прочитано кэш-линий по колонкам, полезно ${p(res[1])}</span></div><div><b>${use} Б</b><span>нужно запросу</span></div>`;
+  $('msg').textContent=st.row?'Запись нужна целиком. Строчная раскладка читает одну линию, колоночная — по линии из каждой колонки.':!st.c.length?'Выбери хотя бы одно поле.':st.c.length===8?'Нужны все поля всех строк, и раскладки сравнялись. Колонки выигрывают, только когда берут часть полей.':`Запрос читает ${pl(st.c.length,'поле','поля','полей')} из 8. По строкам всё равно загружается вся таблица, по колонкам только нужное.`;
+}
+function nulls(){
+  const n=st.nul,on=i=>!n.includes(i),i=st.ix,h=(k,c='')=>k===i?c+' hit':c;
+  $('ixn').textContent=i;
+  $('src').innerHTML=V.map((v,k)=>`<button id="n${k}" data-i="${k}" class="${h(k,on(k)?'':'nl')}" aria-label="Элемент ${k}: ${on(k)?v:'NULL'}">${on(k)?v:'∅'}</button>`).join('');
+  const mask=V.map((_,k)=>`<span class="${h(k,on(k)?'':'nl')}">${on(k)?1:0}</span>`).join('');
+  $('a1').innerHTML=$('b1').innerHTML=mask;
+  $('a2').innerHTML=V.map((v,k)=>`<span class="${h(k,on(k)?'':'no')}">${on(k)?v:'?'}</span>`).join('');
+  const d=V.map((v,k)=>[v,k]).filter(x=>on(x[1])),pos=d.findIndex(x=>x[1]===i);
+  $('b2').innerHTML=d.map(([v],k)=>`<span class="${k===pos?'hit':''}">${v}</span>`).join('');
+  $("z1").innerHTML=V.map((v,k)=>`<span class="${h(k,on(k)?'':'nl')}">${on(k)?v:0}</span>`).join('');
+  const s=d.reduce((a,x)=>a+x[0],0),bef=d.filter(x=>x[1]<i).length;
+  $('t1').textContent=`${on(i)?`Бит ${i} равен 1, значение сразу по номеру ${i}: ${V[i]}.`:`Бит ${i} равен 0, это NULL. То, что лежит в массиве, читать нельзя.`} Размер: 2 + 128 = 130 байт.`;
+  $('t2').textContent=`${on(i)?`Единиц до позиции ${i}: ${bef}. Значит, нужно значение номер ${bef}: ${V[i]}.`:`Бит ${i} равен 0, это NULL, и в данных для него ничего нет.`} Размер без сжатия маски: 2 + ${d.length*8} = ${2+d.length*8} байт.`;
+  $('t3').textContent=`Размер 128 байт, маски нет. Среднее по существующим: ${d.length?num(s/d.length,2):'не определено'}, среднее с заглушками: ${num(s/16,2)}.`+(on(i)?'':` Элемент ${i} теперь выглядит как настоящий ноль.`);
+}
+$('cols').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(st.row)st.c=[i],st.row=0;else st.c=st.c.includes(i)?st.c.filter(x=>x!==i):[...st.c,i];layout();$(b.id).focus()};
+$('one').onclick=()=>{st.row=st.row?0:1;layout()};
+$('src').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;st.nul=st.nul.includes(i)?st.nul.filter(x=>x!==i):[...st.nul,i];nulls();$(b.id).focus()};
+$('ix').oninput=e=>{st.ix=+e.target.value;nulls()};
+layout();nulls();
+keep(()=>st,d=>{st=d;$('ix').value=st.ix;layout();nulls()});
+}</script>
+</body></html>

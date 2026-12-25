@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Разности, varint и zigzag</title>
+<meta name="claude:search" content="Интерактивный урок на русском о кодировании меток времени и целых чисел. Читатель меняет расписание опросов, видит первую и вторую разности, биты каждой метки по схеме Prometheus и разбирает число на байты varint с zigzag. Оранжевая страница с таблицей битов. Delta encoding, delta-of-delta, LEB128, Gorilla timestamps.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#ff9b52,#432208);--acc:light-dark(#a34300,#ffb27a)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+.ts{display:grid;grid-template-columns:7.5em 4.5em 4.5em minmax(0,1fr) 3em;gap:4px 14px;align-items:center;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.ts>*{padding:3px 0}.ts .h{font:14px "Avenir Next","Segoe UI",system-ui,sans-serif;color:var(--mut);align-self:end}.ts .r{text-align:right}
+.ts .c{overflow-wrap:anywhere;font-size:14px}.ts .c b,.by b{color:var(--bg);background:var(--acc);padding:1px 3px;border-radius:3px}
+.nz{color:var(--bad);font-weight:700}
+@media(max-width:600px){.ts{grid-template-columns:4.9em 3.6em 3.7em minmax(0,1fr) 1.6em;gap:4px 7px;font-size:13px}.ts .c{font-size:13px}.ts .h{font-size:13px}}
+.by{display:flex;flex-wrap:wrap;gap:10px;font:17px ui-monospace,Menlo,Consolas,monospace;margin:8px 0}.by span{border:2px solid var(--line);border-radius:6px;padding:6px 8px}
+</style></head><body>
+<header><div class="in">
+<h1>Как метка времени сжимается до одного бита</h1>
+<p>Метрику опрашивают каждые 15 секунд, и у каждой точки есть время в миллисекундах: 8 байт. Но если знаешь расписание, следующую метку можно предсказать. Значит, хранить стоит только ошибку предсказания. Выбери, что случилось с расписанием, и посмотри, какие строки подорожали.</p>
+<div class="btn" id="sc"></div>
+<div class="panel"><div class="ts" id="tab"></div></div>
+<div id="jw"><label for="jit">Размах дрожания: <b id="jn"></b></label><input type="range" id="jit" min="0" max="100" value="30"></div>
+<div class="figs" id="figs"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Время показано от начала часа. Закрашен префикс, который говорит читателю, сколько битов идёт дальше. Раскладка битов взята из <code>xor.go</code> Prometheus v3.17.0.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Два шага от 64 битов к нулю</h2>
+<div class="two"><div>
+<h3 style="margin-top:0">Первая разность убирает начало отсчёта</h3>
+<p>Метки 0, 15 000, 30 000, 45 000 растут, и чем дальше, тем больше число. Но расстояние между соседями одно и то же: 15 000 мс. Вычитаем предыдущую метку из текущей и получаем <strong>первую разность</strong> (delta), обозначим её Δ. Число стало маленьким, но оно всё ещё одинаковое в каждой строке, а мы платим за него снова и снова.</p>
+</div><div>
+<h3 style="margin-top:0">Вторая разность убирает само расписание</h3>
+<p>Делаем то же самое ещё раз: вычитаем из текущей Δ предыдущую. Это <strong>вторая разность</strong> (delta-of-delta), обозначим её D. Она отвечает на вопрос «насколько интервал отличился от прошлого». Пока расписание соблюдается, ответ всегда ноль.</p>
+</div></div>
+<pre><code>t:  0      15000   30000   45000   60200
+Δ:         15000   15000   15000   15200
+D:                     0       0     200</code></pre>
+<p>Читатель идёт обратно: прибавляет D к прошлой Δ, а полученную Δ к прошлой метке. Ничего не теряется, но нужно помнить два числа состояния и читать по порядку от начала блока.</p>
+<h3>Как записать D, если она бывает разной</h3>
+<p>Ноль встречается чаще всего, поэтому ему отдают самый короткий код, один бит. Остальные значения делят на диапазоны, и перед числом ставят префикс с номером диапазона. Ни один префикс не является началом другого, поэтому читателю не нужны разделители.</p>
+<dl>
+<dt><code>0</code></dt><dd>D = 0. Всего 1 бит.</dd>
+<dt><code>10</code> + 14 битов</dt><dd>D от −8191 до 8192 мс. Всего 16 битов.</dd>
+<dt><code>110</code> + 17 битов</dt><dd>D от −65 535 до 65 536 мс. Всего 20 битов.</dd>
+<dt><code>1110</code> + 20 битов</dt><dd>D примерно до ±524 секунд. Всего 24 бита.</dd>
+<dt><code>1111</code> + 64 бита</dt><dd>Всё остальное. Всего 68 битов, дороже сырой метки.</dd>
+</dl>
+<p>В статье Gorilla диапазоны другие: 7, 9, 12 и 32 бита, потому что там время в секундах. Prometheus хранит миллисекунды, те же отклонения в них в 1000 раз больше, и диапазоны пришлось расширить. Код не бывает «правильным вообще», он подогнан под единицы и под ожидаемые отклонения.</p>
+<h3>Сколько выходит на блок</h3>
+<p>В блоке из 120 точек с ровным шагом первая метка пишется целиком (6 байт), вторая как Δ (2 байта), остальные 118 по одному биту. Итого 182 бита, около 1,5 бита на метку вместо 64. В статье Gorilla одним битом записались примерно 96% меток.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Одно опоздание портит три строки</h2>
+<p>Выбери вверху «Одно опоздание». Один опрос случился на 200 мс позже, а ненулевых D стало три: 200, −400, 200. Сначала интервал вырос, потом сжался вдвое сильнее, потом вернулся. Вторая разность усиливает одиночный шум, потому что каждая метка участвует в трёх соседних D.</p>
+<p>Отсюда граница применимости. <strong>Вторая разность выигрывает, когда шаг постоянен.</strong> Если шаг случаен, она хуже первой: при независимом дрожании каждой метки разброс D больше разброса Δ примерно в 1,7 раза. То же верно для значений, а не только для времени: ряд, который растёт с почти постоянной скоростью, хорошо ложится на D, а ряд, который прыгает вокруг среднего, лучше хранить как Δ.</p>
+<p>Из таблицы видно и второе. Дрожание в 1 мс и в 8 секунд стоят одинаково, 16 битов: диапазона поменьше в этой схеме нет. Авторы сами отметили это в комментарии к коду. Поэтому Prometheus при опросе подравнивает метки: если опрос отклонился от расписания совсем немного, на пару миллисекунд, записывается время по расписанию.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Varint: маленькому числу мало байтов</h2>
+<p>Побитовые коды плотные, но их медленно разбирать. Многие форматы выбирают середину: пишут целыми байтами, но столько, сколько числу нужно. Это <strong>varint</strong>, число переменной длины. В каждом байте 7 битов данных, а старший бит говорит, есть ли продолжение: 1 — читай дальше, 0 — это последний байт. Младшие семь битов числа идут первыми.</p>
+<p>Разности маленькие, поэтому varint для них удобен. Мешает знак. В памяти −1 хранится как 64 единицы подряд, и для varint это огромное число: 10 байт. <strong>ZigZag</strong> перенумеровывает числа так, чтобы малые по модулю стали малыми и без знака: 0, −1, 1, −2, 2 превращаются в 0, 1, 2, 3, 4.</p>
+<label for="n">Целое число (попробуй −1, 63, 64, −64, 15000)</label>
+<div style="max-width:320px;margin:4px 0 12px"><input type="text" inputmode="text" id="n" value="-1"></div>
+<div class="two"><div><h3 style="margin-top:0">Сразу varint</h3><div class="by" id="v1"></div><p id="v1t"></p></div><div><h3 style="margin-top:0">ZigZag, потом varint</h3><div class="by" id="v2"></div><p id="v2t"></p></div></div>
+<p class="sm">Закрашен бит продолжения. Байты показаны в порядке записи.</p>
+<h3>Что делает формула</h3>
+<pre><code>zigzag(n) = (n &lt;&lt; 1) ^ (n &gt;&gt; 63)</code></pre>
+<p>Сдвиг влево удваивает число и освобождает младший бит под знак. Сдвиг вправо на 63 с сохранением знака даёт 0 для неотрицательных и все единицы для отрицательных. XOR с нулём ничего не меняет, а XOR с единицами переворачивает все биты. Так <code>−1</code> сначала становится <code>−2</code>, а после переворота <code>1</code>.</p>
+<p>Цена zigzag: один бит уходит на знак, поэтому в один байт помещаются числа от −64 до 63, а не до 127. Если данные заведомо не бывают отрицательными, zigzag лишний.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Две инженерные традиции</h2>
+<p><strong>Prometheus</strong> пишет D битовыми кодами и не прогоняет чанк через общий компрессор. Ноль стоит один бит, а каждую точку можно дописать сразу, как она пришла.</p>
+<p><strong>VictoriaMetrics</strong> собирает блок до 8192 точек, превращает разности в zigzag varint, а затем сжимает байты с помощью ZSTD. Ноль здесь занимает целый байт, зато длинная череда одинаковых байтов почти исчезает на втором этапе. Если все D равны нулю, блок особый: хранится только первое значение и один шаг, сколько бы точек в нём ни было.</p>
+<p>Первый путь удобен для дозаписи по одной точке, второй для готовых блоков на диске. Обоим одинаково мешает одно: точки не по порядку. Тогда Δ отрицательна, D скачет, и предсказание не работает. Поэтому точки сначала сортируют или кладут отдельно.</p>
+<p class="sm">Источники: Prometheus v3.17.0, <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a>; VictoriaMetrics v1.159.0, <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.159.0/lib/encoding/encoding.go">encoding.go</a> и <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.159.0/lib/encoding/nearest_delta2.go">nearest_delta2.go</a>; <a href="https://www.vldb.org/pvldb/vol8/p1816-teller.pdf">статья Gorilla</a>, раздел 4.1.1. Как биты ложатся в байты, разбирает урок <a href="https://github.com/ceth-x86/observability-lab/blob/main/explain/writebit.html">writeBit()</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Интервал опроса 15 секунд. Один опрос пропал целиком, остальные пришли точно по расписанию. Сколько D станут ненулевыми, чему они равны и во сколько битов обойдётся пропуск по схеме Prometheus?</p>
+<details><summary>Показать ответ</summary><p>Ненулевых D две: 15 000 и −15 000. Интервал вырос до 30 секунд, потом вернулся к 15. Оба числа не помещаются в 14 битов (предел 8192), поэтому попадают в диапазон 17 битов: по 20 битов, всего 40. Без пропуска на этом участке были бы три нулевые D, то есть 3 бита. Сценарий «Пропал опрос» вверху показывает ровно это.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c);
+const S=[['Точно по расписанию',''],['Одно опоздание',''],['Пропал опрос',''],['Сменился интервал',''],['Дрожание','']];
+const R=[0,.62,-.8,.35,-.27,.94,-.55,.1,-1,.71];
+let st={s:1,j:30,n:'-1'};
+const T0=1766664000000;
+const amp=()=>Math.round(10**(st.j/100*4))-1+(st.j?1:0);
+function times(){
+  let a=[...Array(10)].map((_,i)=>i*15000);
+  if(st.s===1)a[4]+=200;
+  if(st.s===2)a=a.map((t,i)=>i>4?t+15000:t);
+  if(st.s===3)a=a.map((t,i)=>i>4?t+(i-4)*15000:t);
+  if(st.s===4)a=a.map((t,i)=>t+Math.round(R[i]*amp()));
+  return a;
+}
+const tw=(x,n)=>BigInt.asUintN(n,BigInt(x)).toString(2).padStart(n,'0');
+const fit=(d,n)=>d>=-(2**(n-1)-1)&&d<=2**(n-1);
+const dod=d=>d===0?['0','']:fit(d,14)?['10',tw(d,14)]:fit(d,17)?['110',tw(d,17)]:fit(d,20)?['1110',tw(d,20)]:['1111',tw(d,64)];
+const vlen=n=>{let k=1;while(n>127n){n>>=7n;k++}return k};
+function draw(){
+  const a=times();let bits=0,nz=0,h='<span class="h">время, мс</span><span class="h r">Δ</span><span class="h r">D</span><span class="h">что записано</span><span class="h r">бит</span>';
+  a.forEach((t,i)=>{
+    const d=i?t-a[i-1]:'',D=i>1?d-(a[i-1]-a[i-2]):'';let c,b;
+    if(!i){b=vlen(BigInt(T0+t)*2n)*8;c='метка целиком, varint'}
+    else if(i===1){b=vlen(BigInt(d))*8;c='первая Δ, varint'}
+    else{const[p,q]=dod(D);b=p.length+q.length;c=`<b>${p}</b> ${q}`;if(D)nz++}
+    bits+=b;
+    h+=`<span>${num(t,0)}</span><span class="r">${d===''?'':num(d,0)}</span><span class="r ${D?'nz':''}">${D===''?'':num(D,0)}</span><span class="c">${c}</span><span class="r">${b}</span>`});
+  $('tab').innerHTML=h;
+  $('sc').innerHTML=S.map((x,i)=>`<button id="s${i}" data-i="${i}" aria-pressed="${st.s===i}">${x[0]}</button>`).join('');
+  $('jw').hidden=st.s!==4;$('jit').value=st.j;$('jn').textContent='±'+num(amp(),0)+' мс';
+  $('figs').innerHTML=`<div><b>${nz} из 8</b><span>ненулевых D</span></div><div><b>${bits}</b><span>всего битов на 10 меток</span></div><div><b>640</b><span>битов без сжатия</span></div>`;
+  $('msg').textContent=[
+   'Все D равны нулю. Основную часть места занимают две первые метки, и в длинном блоке их доля растворяется.',
+   'Метка сдвинулась на 200 мс, но испорчены три D подряд: 200, −400, 200.',
+   'Выпала одна точка: интервал один раз удвоился и вернулся. Две D попали в более дорогой диапазон.',
+   'Опрос перешёл с 15 на 30 секунд. Заплатили один раз, дальше снова нули: для D важна не величина шага, а его постоянство.',
+   nz?`Почти каждая метка теперь стоит 16 битов или больше. Подвигай размах от 1 до 1000 мс: число битов почти не меняется, потому что диапазон один и тот же.`:'Дрожания нет, все D равны нулю.'][st.s];
+}
+const bytes=n=>{const o=[];do{let b=n&127n;n>>=7n;o.push((n?'1':'0')+b.toString(2).padStart(7,'0'))}while(n);return o};
+function vi(){
+  let n;try{n=BigInt(st.n.trim().replace('−','-'));if(BigInt.asIntN(64,n)!==n)throw 0}catch{$('v1').innerHTML=$('v2').innerHTML='';$('v1t').textContent='Нужно целое число, которое помещается в int64.';$('v2t').textContent='';return}
+  const u=BigInt.asUintN(64,n),z=BigInt.asUintN(64,(n<<1n)^(n>>63n));
+  [['v1',u,'как беззнаковое число'],['v2',z,'после zigzag']].forEach(([id,x,t])=>{const o=bytes(x);
+    $(id).innerHTML=o.map(b=>`<span><b>${b[0]}</b> ${b.slice(1)}</span>`).join('');
+    $(id+'t').textContent=`${t}: ${x.toLocaleString('ru')}. Размер ${pl(o.length,'байт','байта','байт')}.`});
+}
+$('sc').onclick=e=>{const b=e.target.closest('button');if(b){st.s=+b.dataset.i;draw();$(b.id).focus()}};
+$('jit').oninput=e=>{st.j=+e.target.value;draw()};
+$('n').oninput=e=>{st.n=e.target.value;vi()};
+draw();vi();
+keep(()=>st,d=>{st=d;$('n').value=st.n;draw();vi()});
+}</script>
+</body></html>

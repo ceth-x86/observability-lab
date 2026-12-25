@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Словарь, RLE и упаковка битов</title>
+<meta name="claude:search" content="Интерактивный урок на русском о словарном кодировании, RLE и bit packing. Читатель меняет число разных значений и порядок строк в колонке логов, видит словарь, коды, серии и биты, затем добавляет выброс и смотрит, как растёт ширина. Бирюзовая страница с цветными клетками. Run-length encoding, dictionary encoding, frame of reference, Parquet.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#5fd9c4,#0b3a34);--acc:light-dark(#00695a,#6fe3d0)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+.cells{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;margin:6px 0 14px}@media(max-width:700px){.cells{grid-template-columns:repeat(16,minmax(0,1fr))}}
+.cells i{font:600 13px/30px ui-monospace,Menlo,Consolas,monospace;text-align:center;border-radius:3px;color:#111;background:var(--c)}
+.runs{display:flex;min-height:30px;gap:2px;margin:6px 0 14px}.runs i{font:600 13px/30px ui-monospace,Menlo,Consolas,monospace;color:#111;background:var(--c);border-radius:3px;text-align:center;overflow:hidden;white-space:nowrap}
+.dic{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px;font:14px ui-monospace,Menlo,Consolas,monospace}.dic span{padding:4px 8px;border-radius:4px;background:var(--c);color:#111}
+.panel h3{margin:0;font-size:16px}
+.pk{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:1px;font:12px/24px ui-monospace,Menlo,Consolas,monospace;margin:8px 0}@media(max-width:700px){.pk{grid-template-columns:repeat(16,minmax(0,1fr))}}
+.pk i{font-style:normal;text-align:center;background:var(--soft)}.pk .alt{background:light-dark(#cfeee8,#1d4a43)}.pk .on{background:var(--ink);color:var(--bg)}
+</style></head><body>
+<header><div class="in">
+<h1>Повторы: назвать номер, посчитать, упаковать</h1>
+<p>В колонке <code>service</code> лежат миллионы строк, но разных названий всего десяток. Предсказывать следующее значение, как для меток времени, здесь нечем: у имён нет разности. Зато их можно пронумеровать. Ниже 64 строки одной колонки. Подвигай число сервисов и отсортируй строки.</p>
+<div class="two"><div><label for="k">Разных значений: <b id="kn"></b></label><input type="range" id="k" min="1" max="24" value="5"></div>
+<div><span id="ol">Порядок строк</span><div class="btn" role="group" aria-labelledby="ol" id="ord"><button id="o0">Как пришли</button><button id="o1">Пачками</button><button id="o2">Отсортированы</button></div></div></div>
+<div class="panel">
+<h3>Словарь</h3><div class="dic" id="dic"></div>
+<h3>Коды вместо строк</h3><div class="cells" id="cells"></div>
+<h3>Серии одинаковых кодов (RLE)</h3><div class="runs" id="runs"></div>
+</div>
+<div id="bars"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Модель размера: строка занимает свою длину и байт на длину, серия — байт на код и байт на счётчик. Словарь учтён во всех трёх нижних полосах.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Словарь превращает строки в маленькие числа</h2>
+<p><strong>Словарное кодирование</strong> хранит каждое разное значение один раз, а в самой колонке оставляет его номер. <code>checkout-api</code> занимает 13 байт с длиной, его номер — меньше одного. Экономия растёт с числом повторов.</p>
+<p>Выигрывает и запрос. Для фильтра <code>service = 'checkout-api'</code> движок один раз ищет строку в словаре, получает номер 3 и дальше сравнивает целые числа. Если строки в словаре нет, блок можно не читать вообще.</p>
+<p>Ломается словарь, когда значения почти не повторяются. Для <code>trace_id</code> он сам становится размером с колонку, да ещё добавляются номера. Поэтому писатели следят за его размером: Parquet, например, при слишком большом словаре возвращается к обычной записи.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>RLE считает повторы, а порядок строк их создаёт</h2>
+<p><strong>RLE</strong> (run-length encoding) заменяет подряд идущие одинаковые значения парой «значение, сколько раз». Тысяча одинаковых кодов и пять одинаковых кодов стоят одинаково.</p>
+<p>Вверху переключи порядок с «Как пришли» на «Отсортированы». Набор значений тот же, а серий стало столько, сколько разных значений. Значит, сжатие зависит не только от данных, но и от ключа сортировки. Поэтому в ClickHouse столбцы с малым числом значений ставят в начало <code>ORDER BY</code>: внутри них получаются длинные серии, и для следующих столбцов данные тоже становятся более однородными.</p>
+<p>На перемешанных данных RLE вредит. Серия длиной 1 хранит счётчик, который ничего не сообщает, и колонка может стать больше, чем была.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Упаковка битов убирает пустые разряды</h2>
+<p>Если коды идут от 0 до 4, каждому хватает трёх битов, а в байте пять остаются нулевыми. <strong>Bit packing</strong> берёт одну ширину для всего блока, достаточную для самого большого числа, и кладёт значения вплотную, не обращая внимания на границы байтов.</p>
+<p>Ширина одинаковая, поэтому адрес любого элемента вычисляется: значение номер i начинается с бита <code>i × w</code>. Читать соседей не нужно, и это редкое свойство среди кодеков. Подвигай номер элемента, потом увеличь одно значение.</p>
+<div class="two"><div><label for="ix">Номер элемента: <b id="ixn"></b></label><input type="range" id="ix" min="0" max="15" value="9"></div><div><label for="out">Значение элемента 5: <b id="outn"></b></label><input type="range" id="out" min="0" max="12" value="2"></div></div>
+<div class="pk" id="pk"></div>
+<p id="pm" aria-live="polite"></p>
+<h3>Один выброс делает широкими всех</h3>
+<p>Ширину задаёт максимум. Одно значение 4095 среди чисел до 7 поднимает её с 3 битов до 12 у каждого элемента. Лечат это тремя способами:</p>
+<ul>
+<li><strong>Маленькие блоки.</strong> Выброс портит только свой блок, соседние остаются узкими.</li>
+<li><strong>Вычесть минимум</strong> (frame of reference). Числа от 1 000 000 до 1 000 007 превращаются в 0…7, минимум хранится один раз. От одиночного выброса это не спасает, зато убирает общий сдвиг.</li>
+<li><strong>Исключения.</strong> Редкие большие числа хранятся отдельно вместе с позициями, ширину выбирают по остальным. Так устроен, например, ALP.</li>
+</ul>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>На практике их соединяют</h2>
+<p>В Parquet номера из словаря идут через гибрид: длинная серия записывается как RLE, а пёстрый участок упаковывается битами группами по 8 значений. Перед каждым участком стоит varint, и его младший бит говорит, какой вариант выбран. Одна колонка может чередовать оба способа, поэтому частично отсортированные данные не заставляют выбирать один кодек на всё.</p>
+<pre><code>checkout checkout checkout … auth cart auth pay …
+   ↓ словарь
+3 3 3 3 3 3 3 3 3 …            0 1 0 4 …
+   ↓                             ↓
+RLE: (3, повторить 900)        биты: 000 001 000 100 …</code></pre>
+<p>Плата за гибрид — произвольный доступ. Пока участки разной длины, вычислить адрес элемента по номеру уже нельзя, надо идти по заголовкам участков.</p>
+<p>И последнее отличие от прошлых уроков. Разности и XOR используют близость соседних <em>чисел</em>. Словарю важно, что значений мало, RLE — что повторы стоят рядом, упаковке — что числа маленькие. Это разные свойства данных, и проверять их нужно по отдельности.</p>
+<p class="sm">Источники: <a href="https://github.com/apache/parquet-format/blob/master/Encodings.md">Parquet, Encodings</a> (словарь, гибрид RLE и bit packing); <a href="https://ir.cwi.nl/pub/33334/33334.pdf">статья ALP</a> (исключения).</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>В колонке <code>status_code</code> 10 миллионов строк и 12 разных значений. Таблица отсортирована по времени, коды идут вперемешку, но примерно 97% из них 200. Коллега предлагает «словарь и упаковка битов». Сколько это займёт и есть ли смысл в гибриде с RLE?</p>
+<details><summary>Показать ответ</summary><p>Двенадцати значениям хватает 4 битов, это 5 МБ вместо 20 МБ при двухбайтовых кодах. Но упаковка не замечает, что почти все коды одинаковые. При 3% случайно разбросанных «не 200» средняя серия двухсотых около 33 строк. Такая серия в гибриде занимает примерно 2 байта вместо 16,5. Поэтому смысл есть. Точный выигрыш меньше, чем в 8 раз: вокруг каждого исключения нужен отдельный участок, а биты пакуются группами по 8.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c);
+const N=['auth','cart','checkout-api','payments','orders','search','email-worker','inventory','gateway','users','pricing','shipping','catalog','reviews','billing','fraud','images','geo','ads','config','session','audit','export','webhooks'];
+let st={k:5,o:0,ix:9,out:2};
+const hue=i=>`--c:hsl(${(i*137.5+165)%360} 62% 74%)`;
+function data(){let q=11;const r=()=>(q=(q*48271)%2147483647)/2147483647;
+  const a=[...Array(64)].map((_,i)=>i<st.k?i:Math.floor(r()*st.k));
+  for(let i=63;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  if(st.o===2)a.sort((x,y)=>x-y);
+  if(st.o===1){for(let i=0;i<64;i+=32){const p=a.slice(i,i+32).sort((x,y)=>x-y);a.splice(i,32,...p)}}
+  return a}
+const width=m=>m?Math.floor(Math.log2(m))+1:0;
+function draw(){
+  const a=data(),R=[];a.forEach(x=>{const l=R.at(-1);l&&l[0]===x?l[1]++:R.push([x,1])});
+  const w=width(st.k-1),D=N.slice(0,st.k).reduce((s,x)=>s+x.length+1,0),raw=a.reduce((s,x)=>s+N[x].length+1,0);
+  const B=[['Строки как есть',raw],['Словарь, байт на код',D+64],[`Словарь, ${pl(w,'бит','бита','битов')} на код`,D+Math.ceil(64*w/8)],['Словарь и RLE',D+R.length*2]];
+  $('kn').textContent=st.k;[0,1,2].forEach(i=>$('o'+i).setAttribute('aria-pressed',st.o===i));
+  $('dic').innerHTML=N.slice(0,st.k).map((x,i)=>`<span style="${hue(i)}">${i} ${x}</span>`).join('');
+  $('cells').innerHTML=a.map(x=>`<i style="${hue(x)}">${x}</i>`).join('');
+  $('runs').innerHTML=R.map(([x,n])=>`<i style="${hue(x)};flex:${n}">${n>3?`${x}×${n}`:''}</i>`).join('');
+  const m=Math.max(...B.map(x=>x[1]));
+  $('bars').innerHTML=B.map(([t,x])=>`<div class="bar"><span>${t}</span><u><i style="width:${x/m*100}%"></i></u><b>${x} Б</b></div>`).join('');
+  const p=B[2][1],q=B[3][1];
+  $('msg').textContent=`Серий: ${R.length}, средняя длина ${num(64/R.length)}. `+(st.k===1?'Значение одно на весь блок: номер не нужен вообще, достаточно словаря и числа строк.':q<p?'RLE выигрывает у упаковки битов: повторы стоят рядом.':q===p?'RLE и упаковка битов сравнялись.':'Упаковка битов выигрывает у RLE: серии слишком короткие, чтобы окупить счётчики.')+(D>raw/2?' Словарь уже занимает больше половины исходной колонки, а в маленьком блоке он не успевает окупиться.':'');
+}
+function pack(){
+  const v=[3,1,0,6,2,0,5,1,7,4,0,3,2,6,1,5];v[5]=2**st.out-1;
+  const w=Math.max(1,width(Math.max(...v))),s=v.map(x=>x.toString(2).padStart(w,'0'));
+  $('ixn').textContent=st.ix;$('outn').textContent=num(v[5],0);
+  $('pk').innerHTML=s.map((x,i)=>[...x].map(c=>`<i class="${i===st.ix?'on':i%2?'alt':''}">${c}</i>`).join('')).join('');
+  $('pm').innerHTML=`Ширина w = ${w}. Элемент ${st.ix} начинается с бита ${st.ix} × ${w} = <b>${st.ix*w}</b>, это байт ${Math.floor(st.ix*w/8)}, и равен ${v[st.ix]}. Весь блок занимает ${pl(Math.ceil(16*w/8),'байт','байта','байт')}.`;
+}
+$('k').oninput=e=>{st.k=+e.target.value;draw()};
+$('ord').onclick=e=>{const b=e.target.closest('button');if(b){st.o=+b.id[1];draw()}};
+$('ix').oninput=e=>{st.ix=+e.target.value;pack()};$('out').oninput=e=>{st.out=+e.target.value;pack()};
+draw();pack();
+keep(()=>st,d=>{st=d;for(const i of['k','ix','out'])$(i).value=st[i];draw();pack()});
+}</script>
+</body></html>
