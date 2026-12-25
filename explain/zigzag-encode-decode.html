@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>ZigZagEncode и ZigZagDecode по битам</title>
+<meta name="claude:search" content="Интерактивный урок на русском о двух функциях на Go, ZigZagEncode и ZigZagDecode. Читатель меняет биты числа, по шагам проходит сдвиг, маску из знака и XOR в обе стороны, смотрит крайние значения int64 и ломает формулу, чтобы увидеть последствия. Страница с таблицами битов на жёлтом фоне. Zigzag encoding, sign mask, arithmetic shift, varint, sint64.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#ffd84a,#3b2f00);--acc:light-dark(#7a5300,#ffd84a)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+button{font-size:16px}.msg{margin-bottom:14px}td:first-child{white-space:nowrap}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:4px 14px;align-items:center;padding:5px 0;font:16px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.row .v{text-align:right;font-weight:700}
+.cells{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.cells>*{display:grid;place-items:center;height:38px;min-height:0;padding:0;border:2px solid var(--line);border-radius:6px;font:16px ui-monospace,Menlo,Consolas,monospace;background:transparent;color:var(--ink)}
+.cells button{height:44px;border-color:var(--ink)}
+.cells .s{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+.off .cells>*{color:transparent;background:transparent;border-style:dashed;border-color:var(--line)}.off .v{visibility:hidden}
+.now{box-shadow:inset 4px 0 0 var(--acc);padding-left:12px;margin-left:-12px}
+.sum{border-top:2px solid var(--ink);margin-top:4px;padding-top:9px}
+.cap{font-weight:700;margin:0 0 6px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:14px}.ctl .btn{margin:0}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) auto}.row .cells{grid-column:1/-1;grid-row:2}}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--mut)}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.x{color:var(--bad);font-weight:700}.ok{color:var(--good);font-weight:700}
+.hx{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;font:16px/1.5 ui-monospace,Menlo,Consolas,monospace}.hx b{overflow-wrap:anywhere;font-weight:500}.hx .e{font-weight:700;color:var(--acc)}
+@media(max-width:600px){table{font-size:13px}th,td{padding-right:8px}.hx{font-size:13px;grid-template-columns:6.5em minmax(0,1fr)}}
+</style></head><body>
+<header><div class="in">
+<h1>Как ZigZag переносит знак в младший бит</h1>
+<p>Обе функции делают одно и то же движение в разные стороны. <code>ZigZagEncode</code> забирает знак с верхнего края числа и кладёт его вниз, а <code>ZigZagDecode</code> возвращает на место. Закрашенные биты несут знак: проследи за ними сверху вниз.</p>
+<div class="ctl"><div class="btn" id="pre"></div></div>
+<div class="two">
+<div class="panel"><p class="cap">ZigZagEncode</p><div id="enc"></div></div>
+<div class="panel"><p class="cap">ZigZagDecode</p><div id="dec"></div></div>
+</div>
+<div class="btn"><button id="bk">Назад</button><button id="fw" class="p">Вперёд</button><button id="rs">Сначала</button></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Здесь 8 битов вместо 64, чтобы строка помещалась на экран, поэтому сдвиг для маски равен 7, а не 63. Биты в первой строке можно нажимать.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Сначала то же самое через if</h2>
+<p>Вот код, который мы разбираем (<code>tscompress/varint.go</code>):</p>
+<pre><code>func ZigZagEncode(v int64) uint64 {
+    return uint64((v &lt;&lt; 1) ^ (v &gt;&gt; 63))
+}
+
+func ZigZagDecode(u uint64) int64 {
+    return int64((u &gt;&gt; 1) ^ -(u &amp; 1))
+}</code></pre>
+<p>Зачем вообще убирать знак сверху, показывает урок <a href="https://github.com/ceth-x86/observability-lab/blob/main/explain/integer-timestamp-encoding.html">о разностях и varint</a>: у маленького отрицательного числа верхние биты заняты единицами, и varint тратит на них 10 байт. Здесь вопрос другой: как две короткие строки с этим справляются и почему в них нет ни одного <code>if</code>.</p>
+<p>Стандартная библиотека Go решает ту же задачу с явным условием. Так устроена <code>binary.AppendVarint</code>:</p>
+<pre><code>// удвоили, младший бит теперь 0
+ux := uint64(x) &lt;&lt; 1
+if x &lt; 0 {
+    // перевернули все биты
+    ux = ^ux
+}</code></pre>
+<p>Знак <code>^</code> перед одним числом в Go переворачивает все его биты. Между двумя числами тот же знак означает XOR. В дополнительном коде, которым компьютер хранит числа со знаком, переворот связан с обычной арифметикой: <code>^x = −x − 1</code>. Отсюда два правила:</p>
+<div class="two">
+<div><h3 style="margin-top:0">v = 5</h3><p>Удвоили: 10. Число неотрицательное, больше ничего не делаем. Результат <strong>10</strong>, то есть 2v, всегда чётный.</p></div>
+<div><h3 style="margin-top:0">v = −5</h3><p>Удвоили: −10. Перевернули: 10 − 1 = 9. Результат <strong>9</strong>, то есть 2·|v| − 1, всегда нечётный.</p></div>
+</div>
+<p>Чётные места достались неотрицательным числам, нечётные отрицательным. Никакие два числа не попали на одно место, поэтому кодирование обратимо. Осталось понять, куда делся <code>if</code>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Маска заменяет условие</h2>
+<p>У XOR есть полезное свойство. <code>x ^ 0</code> оставляет число как есть, а XOR с числом из одних единиц переворачивает каждый бит. Значит, «перевернуть, если отрицательное» можно записать одним XOR, если второй операнд сам станет нулём или всеми единицами в зависимости от знака. Такой операнд называют <strong>маской</strong>.</p>
+<h3>Откуда берётся маска: <code>v &gt;&gt; 63</code></h3>
+<p>В <code>int64</code> 64 бита, старший из них знаковый: 0 у неотрицательных, 1 у отрицательных. При сдвиге вправо сверху освобождаются места. Для типа со знаком Go заполняет их копиями знакового бита, это <strong>арифметический сдвиг</strong>. После сдвига на 63 от исходного числа остаётся один знаковый бит в самом низу, а 63 места над ним заняты его копиями. Получается 0 или 64 единицы, то есть −1.</p>
+<h3>Что делает <code>v &lt;&lt; 1</code></h3>
+<p>Все биты сдвигаются на одно место вверх, внизу появляется 0. Прежний знаковый бит при этом выталкивается за край. Он не потерян: его копия стоит в каждом бите маски.</p>
+<h3>Что делает XOR между ними</h3>
+<p>Он выполняет сразу две работы, и обе видны вверху на числе −5:</p>
+<ul>
+<li><strong>Кладёт знак вниз.</strong> В младшем бите после сдвига стоит 0, а <code>0 ^ знак</code> даёт сам знак.</li>
+<li><strong>Гасит ведущие единицы.</strong> У отрицательного числа с маленьким модулем верх заполнен единицами. Маска тоже из единиц, а <code>1 ^ 1 = 0</code>. Верх очистился, и число стало коротким для varint.</li>
+</ul>
+<p>Вторая работа и есть цель всей затеи. Если просто перенести знак вниз, а остальные биты не переворачивать, единицы сверху останутся, и −5 по-прежнему займёт 10 байт.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Обратный путь: знак внизу, значит начинаем с него</h2>
+<p>Возьмём <code>u = 9</code>, в двоичном виде <code>1001</code>. Декодер разделяет его на две части.</p>
+<dl>
+<dt><code>u &amp; 1</code></dt><dd>Оставляет только младший бит, то есть знак. Для 9 это 1: исходное число было отрицательным.</dd>
+<dt><code>-(u &amp; 1)</code></dt><dd>Делает из этого бита маску. <code>-0</code> это 0, а <code>-1</code> это все единицы. Тип здесь <code>uint64</code>, и минус перед беззнаковым числом выглядит странно, но в Go он точно определён: результат берётся по модулю 2<sup>64</sup>. Поэтому <code>0 − 1</code> даёт 2<sup>64</sup> − 1, те же 64 единицы.</dd>
+<dt><code>u &gt;&gt; 1</code></dt><dd>Выбрасывает знак снизу и возвращает остальные биты на место. 9 превращается в 4. Сверху появляется 0, потому что <code>u</code> без знака.</dd>
+<dt><code>^</code></dt><dd>Снова переворачивает, если маска из единиц: <code>^4 = −4 − 1 = −5</code>. Повторный XOR с той же маской отменяет первый. Заодно верхний бит, где после сдвига стоял 0, становится равен знаку.</dd>
+</dl>
+<p>Почему маску строят по-разному? У <code>v</code> знак лежит наверху, и его удобно размножить вниз сдвигом. У <code>u</code> он внизу, и размножить его вверх проще вычитанием из нуля. VictoriaMetrics обходится в декодере без минуса: <code>int64(u&lt;&lt;63) &gt;&gt; 63</code> сначала поднимает младший бит на место знака, а потом размножает его тем же арифметическим сдвигом. Маска получается одинаковая.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Один оператор &gt;&gt;, два разных сдвига</h2>
+<p>Go выбирает вид сдвига вправо по типу левого операнда. В <code>v &gt;&gt; 63</code> слева <code>int64</code>, сверху приходят копии знака. В <code>u &gt;&gt; 1</code> слева <code>uint64</code>, сверху приходят нули. Обе функции держатся на этой разнице. Поэтому важно не только то, что есть приведение типа, но и где оно стоит: <code>uint64(...)</code> и <code>int64(...)</code> снаружи не меняют ни одного бита, а внутри, до сдвига, они меняют сам сдвиг.</p>
+<p>Выбери ошибку и посмотри, какие числа она портит.</p>
+<div class="btn" id="mut"></div>
+<div class="panel"><pre style="background:var(--soft)"><code id="mc"></code></pre>
+<div class="scroll" style="overflow-x:auto"><table><thead><tr><th>v</th><th>Код u</th><th>Байт</th><th>После Decode</th></tr></thead><tbody id="mt"></tbody></table></div></div>
+<p class="msg" id="mm" aria-live="polite"></p>
+</div></section>
+
+<section><div class="in">
+<h2>Крайние значения не требуют особого случая</h2>
+<p>У <code>int64</code> отрицательных чисел на одно больше, чем положительных, поэтому для <code>MinInt64</code> нет пары с плюсом. Код, который берёт модуль через <code>-v</code>, здесь опасен: <code>-MinInt64</code> снова равно <code>MinInt64</code>. ZigZag модуль не вычисляет, он только двигает и переворачивает биты, и ломаться нечему.</p>
+<div class="btn" id="ed"></div>
+<div class="panel"><div class="hx" id="hx"></div></div>
+<p class="msg" id="em" aria-live="polite"></p>
+<p>Сдвиг <code>MaxInt64 &lt;&lt; 1</code> как число со знаком переполняется и выглядит как −2. В Go это не ошибка: лишний бит отбрасывается, а результат определён спецификацией. Нам и нужны биты, а не смысл промежуточного числа. Все 2<sup>64</sup> значений <code>int64</code> занимают ровно 2<sup>64</sup> значений <code>uint64</code>, без пропусков и совпадений.</p>
+<p>Из этого следует и граница применимости: ZigZag сам ничего не сжимает. На входе 64 бита и на выходе 64 бита. Выигрыш даёт следующий шаг, varint, и только для чисел около нуля.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Зачем отказываться от понятного if</h2>
+<p>Результат у обеих версий одинаковый. Разница в работе процессора: он заранее угадывает, по какой ветке пойдёт условный переход. Если знаки разностей чередуются случайно, угадать нельзя, и каждая ошибка стоит порядка десятка тактов. В версии с маской угадывать нечего.</p>
+<p>Go 1.27.5 для amd64 превращает кодирование в три команды, а декодирование в пять, если не считать возврата из функции:</p>
+<pre><code>ZigZagEncode              ZigZagDecode
+LEAQ 0(AX)(AX*1), CX      MOVQ AX, CX     // копия u
+SARQ $0x3f, AX            SHRQ $0x1, CX   // u &gt;&gt; 1
+XORQ CX, AX               ANDL $0x1, AX   // u &amp; 1
+                          NEGQ AX         // -(u &amp; 1)
+                          XORQ CX, AX</code></pre>
+<p>Здесь видна и разница сдвигов: <code>SAR</code> арифметический, <code>SHR</code> логический. <code>LEAQ</code> складывает <code>AX</code> с самим собой, это и есть <code>v &lt;&lt; 1</code>. Насколько это быстрее на твоих данных, покажет только бенчмарк: компилятор иногда сам убирает простые условия, а предсказуемый знак делает <code>if</code> почти бесплатным.</p>
+<p class="sm">Проверено: дизассемблер <code>go tool objdump</code>, Go 1.27.5, linux/amd64. Источники: <a href="https://github.com/ceth-x86/observability-lab/blob/main/12_timeseries_compression_columnar/tscompress/varint.go">varint.go</a> из этого репозитория; спецификация Go об <a href="https://go.dev/ref/spec#Arithmetic_operators">арифметических операторах и сдвигах</a> и о <a href="https://go.dev/ref/spec#Integer_overflow">переполнении целых</a>; <a href="https://github.com/golang/go/blob/master/src/encoding/binary/varint.go">encoding/binary</a>; VictoriaMetrics v1.159.0, <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.159.0/lib/encoding/int.go">int.go</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Кто-то взял формулу для <code>int32</code> и оставил в <code>ZigZagEncode</code> сдвиг <code>v &gt;&gt; 31</code>, хотя <code>v</code> имеет тип <code>int64</code>. Тесты на числах −5, −1, 0, 1 и 5 проходят. Почему они проходят и с какого положительного числа результат станет неверным?</p>
+<details><summary>Показать ответ</summary><p>Пока число помещается в <code>int32</code>, биты с 31-го по 63-й у него все равны знаку. Сдвиг на 31 оставляет только их, и маска получается правильной: 0 или все единицы. Первое неверное положительное число 2<sup>31</sup> = 2 147 483 648: его единица стоит как раз в 31-м бите, и вместо маски 0 выходит 1. Код становится 2<sup>32</sup> + 1, нечётным, и декодер возвращает −2 147 483 649. Поэтому в тестах нужны числа с большим модулем, в том числе <code>MinInt64</code> и <code>MaxInt64</code>.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+let st={v:-5,k:4,m:0,e:4};
+const mn=x=>String(x).replace('-','−'),b8=x=>(x&255).toString(2).padStart(8,'0'),s8=x=>(x<<24)>>24;
+const P=[5,-5,0,-1,127,-128];
+// Ряд: подпись, биты, значение, какие позиции несут знак (0 слева)
+function rows(){
+  const v=st.v,sh=(v<<1)&255,m=v<0?255:0,u=sh^m,h=u>>1,a=[0,1,2,3,4,5,6,7];
+  return{v,sh,m,u,h,r:[['v',v,mn(v),[0]],['v << 1',sh,mn(s8(sh)),[]],['v >> 7',m,mn(s8(m)),a],['^ = u',u,u,[7]],
+    ['u >> 1',h,h,[]],['-(u & 1)',m,m?'255':'0',a],['^ = v',h^m,mn(s8(h^m)),[0]]]};
+}
+function bits(){
+  const o=rows(),neg=o.v<0;
+  const R=(x,i)=>`<div class="row ${i>=st.k?'off':''} ${i===st.k-1?'now':''} ${i===3||i===6?'sum':''}"><span>${x[0].replace(/</g,'&lt;').replace(/&(?!lt)/g,'&amp;')}</span><div class="cells">${[...b8(x[1])].map((b,j)=>i?`<span class="${x[3].includes(j)?'s':''}">${b}</span>`:`<button id="b${j}" data-j="${j}" class="${j?'':'s'}" aria-label="бит ${7-j}, сейчас ${b}">${b}</button>`).join('')}</div><span class="v">${x[2]}</span></div>`;
+  $('enc').innerHTML=o.r.slice(0,4).map(R).join('');
+  $('dec').innerHTML=(st.k>3?R(['u',o.u,o.u,[7]],9).replace(' off',''):R(['u',o.u,o.u,[7]],9))+o.r.slice(4).map((x,i)=>R(x,i+4)).join('');
+  $('pre').innerHTML=P.map((x,i)=>`<button id="p${i}" data-v="${x}" aria-pressed="${x===st.v}">${mn(x)}</button>`).join('');
+  $('bk').disabled=st.k<2;$('fw').disabled=st.k>6;
+  $('msg').textContent=[
+   `Исходное число ${mn(o.v)}. Знаковый бит слева равен ${neg?1:0}: число ${neg?'отрицательное':'неотрицательное'}.`,
+   'Все биты сдвинулись влево, справа встал 0. Старый знаковый бит вышел за край, место для него готово внизу.',
+   neg?'Арифметический сдвиг размножил знаковую единицу: маска из одних единиц. Как число это −1.':'Знаковый бит равен 0, и его копии дали маску из одних нулей.',
+   neg?`XOR с единицами перевернул каждый бит строки v << 1. Знак оказался в младшем бите, результат ${o.u}, нечётный.`:`XOR с нулями ничего не изменил. В младшем бите 0, результат ${o.u}, чётный.`,
+   'Декодер сдвигает u вправо. Младший бит со знаком выпал, сверху пришёл 0, потому что u беззнаковое.',
+   neg?'Младший бит u равен 1, минус превратил его в маску из единиц. В uint8 это 255, а в uint64 было бы 2⁶⁴ − 1.':'Младший бит u равен 0, и минус ноль остался нулём: маска пустая.',
+   neg?`Второй переворот отменил первый, а в старший бит вернулась единица. Снова ${mn(o.v)}.`:`XOR с нулями ничего не меняет, поэтому половина u и есть ответ: ${mn(o.v)}.`][st.k-1];
+}
+const U=x=>BigInt.asUintN(64,x),I=x=>BigInt.asIntN(64,x);
+const MAX=(1n<<63n)-1n,MIN=-(1n<<63n);
+const E=v=>U((v<<1n)^(v>>63n)),D=u=>I((u>>1n)^U(-(u&1n)));
+const len=u=>{let k=1;while(u>127n){u>>=7n;k++}return k};
+const M=[
+ ['Без ошибки','(v << 1) ^ (v >> 63)\n(u >> 1) ^ -(u & 1)',E,D,'Все пять чисел вернулись. Маленькие заняли по байту, крайние по десять: для них varint дороже сырых восьми байт.'],
+ ['Логический сдвиг в Encode','uint64(v<<1) ^ (uint64(v) >> 63)   // ошибка\n(u >> 1) ^ -(u & 1)',v=>U(v<<1n)^(U(v)>>63n),D,'uint64(v) до сдвига превращает маску из всех единиц в обычную 1. Знак попал вниз, но остальные биты не перевернулись. Маленькие отрицательные числа занимают 10 байт и к тому же раскодируются неверно.'],
+ ['Арифметический сдвиг в Decode','(v << 1) ^ (v >> 63)\n(int64(u) >> 1) ^ -int64(u & 1)    // ошибка',E,u=>I((I(u)>>1n)^-(u&1n)),'Маленькие числа целы, поэтому ошибку легко пропустить. Она видна, когда у u занят старший бит: сдвиг дописывает сверху 1 вместо 0, и крайние значения портятся.'],
+ ['Decode без скобок','(v << 1) ^ (v >> 63)\n(u >> 1) ^ -u & 1                  // ошибка',E,u=>I((u>>1n)^(U(-u)&1n)),'Унарный минус применяется раньше &. Младший бит у u и -u одинаковый, поэтому вместо маски снова получается 0 или 1. Все отрицательные числа испорчены.']];
+const V=[-1n,5n,-5n,MAX,MIN],nm=v=>v===MAX?'MaxInt64':v===MIN?'MinInt64':mn(v);
+function mut(){
+  const x=M[st.m];
+  $('mut').innerHTML=M.map((y,i)=>`<button id="m${i}" data-i="${i}" aria-pressed="${i===st.m}">${y[0]}</button>`).join('');
+  $('mc').textContent=x[1];$('mm').textContent=x[4];
+  $('mt').innerHTML=V.map(v=>{const u=x[2](v),d=x[3](u);return`<tr><td>${nm(v)}</td><td>${u}</td><td>${len(u)}</td><td class="${d===v?'ok':'x'}">${d===v?'верно':nm(d)}</td></tr>`}).join('');
+}
+const X=[[0n,'0','Маска нулевая, сдвигать нечего. Ноль остаётся нулём.'],[-1n,'−1','Сдвиг дал …fffe, маска перевернула всё, осталась одна единица внизу. Вместо 10 байт varint хватит одного.'],[5n,'5','Неотрицательное число: XOR с нулём, результат просто удвоенный.'],[MAX,'MaxInt64','Верхний бит занят уже после сдвига: результат 2⁶⁴ − 2, второе с конца значение uint64.'],[MIN,'MinInt64','Единственная единица ушла за край, остался 0. Маска превратила его в 2⁶⁴ − 1, самое большое значение uint64. В обратную сторону декодер получает знак из младшего бита.']];
+const hex=x=>U(x).toString(16).padStart(16,'0').replace(/(.{4})(?=.)/g,'$1 ');
+function edge(){
+  const[v,,t]=X[st.e],u=E(v),k=U(-(u&1n));
+  $('ed').innerHTML=X.map((y,i)=>`<button id="e${i}" data-i="${i}" aria-pressed="${i===st.e}">${y[1]}</button>`).join('');
+  $('hx').innerHTML=[['v',v],['v &lt;&lt; 1',v<<1n],['v &gt;&gt; 63',v>>63n],['u',u,1],['u &gt;&gt; 1',u>>1n],['-(u &amp; 1)',k],['снова v',D(u),1]].map(r=>`<span>${r[0]}</span><b class="${r[2]?'e':''}">${hex(r[1])}</b>`).join('');
+  $('em').textContent=t+' Каждая цифра здесь шестнадцатеричная, это 4 бита: f значит 1111.';
+}
+const on=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){f(b);$(b.id)?.focus()}});
+on('pre',b=>{st.v=+b.dataset.v;bits()});
+on('enc',b=>{st.v=s8((st.v&255)^(128>>+b.dataset.j));bits()});
+$('bk').addEventListener('click',()=>{st.k=Math.max(1,st.k-1);bits()});
+$('fw').addEventListener('click',()=>{st.k=Math.min(7,st.k+1);bits()});
+$('rs').addEventListener('click',()=>{st.k=1;bits()});
+on('mut',b=>{st.m=+b.dataset.i;mut()});
+on('ed',b=>{st.e=+b.dataset.i;edge()});
+const all=()=>{bits();mut();edge()};
+all();
+keep(()=>st,d=>{st=d;all()});
+}</script>
+</body></html>
