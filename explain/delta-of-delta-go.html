@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Delta-of-delta: читаем dod.go</title>
+<meta name="claude:search" content="Интерактивный урок на русском о Go-реализации delta-of-delta для меток времени. Читатель по шагам проходит кодер и декодер с подсветкой строк файла dod.go, видит переменные и биты, вводит своё значение DoD и смотрит, какая ветка switch его поймает, портит поток и наблюдает ответ декодера. Страница с лентой битов на голубом фоне. Gorilla timestamp encoding, bit buckets, streaming decoder, Go code walkthrough.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#74dcf2,#06343f);--acc:light-dark(#005f75,#7fe0f5)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+button{font-size:16px}.msg{margin-bottom:14px}td:first-child{white-space:nowrap}
+.cap{font-weight:700;margin:0 0 6px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:14px}.ctl .btn{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--mut)}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.x{color:var(--bad);font-weight:700}.ok{color:var(--good);font-weight:700}
+@media(max-width:600px){table{font-size:13px}th,td{padding-right:8px}.hx{font-size:13px;grid-template-columns:6.5em minmax(0,1fr)}}
+
+.code{font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+.code div{display:grid;grid-template-columns:2.6em max-content;white-space:pre;padding:1px 8px 1px 0;border-radius:4px;color:var(--mut);width:max-content;min-width:100%}
+.code span{text-align:right;padding-right:1em;opacity:.75;user-select:none}
+.code .on{background:var(--acc);color:var(--bg);font-weight:600}.code .on span{opacity:1}
+.vars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:10px 18px;margin:0 0 16px}
+.vars div{border-top:2px solid var(--line);padding-top:6px;font:700 20px/1.3 ui-monospace,Menlo,Consolas,monospace}
+.vars span{display:block;font:14px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}.vars .ch{border-color:var(--acc);color:var(--acc)}
+.tape{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end}
+.g{font:13px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}.g p{display:flex;margin:0 0 3px}
+.g i{font:15px/26px ui-monospace,Menlo,Consolas,monospace;width:18px;text-align:center;border:1px solid var(--line);margin-right:-1px;color:var(--ink);background:var(--bg)}
+.g .w{width:auto;padding:0 9px}.g .pf{background:var(--soft);font-weight:700}
+.g.no i{color:transparent;border-style:dashed}.g.now i{background:var(--acc);border-color:var(--acc);color:var(--bg)}.g.now{color:var(--acc);font-weight:700}
+.case{display:grid;grid-template-columns:minmax(0,1fr) 6.5em;gap:2px 14px;padding:9px 12px;border-radius:6px;font:15px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.case b{text-align:right;font-weight:600}.case.hit{background:var(--acc);color:var(--bg)}.case.skip{opacity:.5}
+.steps{display:grid;gap:6px;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:14px 0 0}.steps b{color:var(--acc)}.steps div{overflow-wrap:anywhere}
+.map{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}@media(min-width:760px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.node{border:2px solid var(--ink);border-radius:8px;padding:10px 14px;background:var(--bg)}.node code{font-weight:700}.node p{margin:2px 0 0;font-size:15px;line-height:1.45}
+.arr{padding:4px 0 4px 18px;font-size:14px;color:var(--mut)}
+label{font-weight:600;font-size:15px}
+@media(max-width:420px){.g i{width:16px}}
+@media(max-width:600px){.code{font-size:13px}.case{font-size:13px;grid-template-columns:minmax(0,1fr) 5.5em;padding:9px 8px}}
+</style></head><body>
+<header><div class="in">
+<h1>Как читать dod.go: метка превращается в биты и обратно</h1>
+<p>Кодер и декодер держат в памяти одни и те же две вещи: прошлую метку и прошлый интервал. Пройди код по шагам и следи, какая строка меняет какую переменную и какие биты при этом пишутся или читаются.</p>
+<div class="btn"><button id="mE">Кодер</button><button id="mD">Декодер</button></div>
+<div class="two">
+<div class="panel"><div class="code" id="code"></div></div>
+<div class="panel"><div class="vars" id="vars"></div><div class="tape" id="tape"></div></div>
+</div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="btn"><button id="bk">Назад</button><button id="fw" class="p">Вперёд</button><button id="rs">Сначала</button></div>
+<p class="sm">Метки: 1000, 16000, 31000, 46010, 61010 мс. Номера строк настоящие. Обработка <code>err</code>, статистика и ветки, которые здесь не срабатывают, пропущены.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Карта файла</h2>
+<p>В файле 250 строк, но самостоятельных идей в нём немного. Есть два пути, и второй зеркально повторяет первый. Удобнее читать сверху вниз по этим столбцам.</p>
+<div class="map">
+<div><p class="cap">Запись</p>
+<div class="node"><code>EncodeDoDTimestamps</code><p>Весь кодер в одной функции: две первые метки отдельно, остальные в цикле.</p></div>
+<div class="arr">↓ пишет биты через</div>
+<div class="node"><code>bitstream.BitWriter</code><p><code>WriteBit</code> пишет один бит, <code>WriteBits(v, n)</code> пишет младшие n битов числа v.</p></div>
+<div class="arr">↓ попутно считает</div>
+<div class="node"><code>DoDStats</code><p>Сколько меток попало в каждый диапазон. На сжатые данные не влияет.</p></div></div>
+<div><p class="cap">Чтение</p>
+<div class="node"><code>DecodeDoDTimestamps</code><p>Обёртка: проверяет размер и собирает все метки в срез.</p></div>
+<div class="arr">↓ в цикле вызывает</div>
+<div class="node"><code>dodDecoder.next</code><p>Выдаёт одну метку за вызов и помнит состояние между вызовами.</p></div>
+<div class="arr">↓ начиная с третьей метки вызывает</div>
+<div class="node"><code>readDoD</code><p>Читает префикс и одно число. Про метки ничего не знает.</p></div></div>
+</div>
+<p style="margin-top:18px">Декодер разрезан на три части, потому что у него два потребителя. <code>DecodeDoDTimestamps</code> разжимает всё сразу, а <code>TimestampIterator</code> из <code>stream.go</code> вызывает тот же <code>next</code> и отдаёт метки по одной, не создавая среза. Кодеру это не нужно: он всегда получает готовый срез.</p>
+<p>Много места занимают проверки <code>if err != nil</code>. В кодере их можно пропускать взглядом: <code>WriteBits</code> возвращает ошибку, только если просят записать 0 или больше 64 битов, а здесь ширина всегда задана числом в коде. В декодере такие проверки важны, там ошибка означает, что данные кончились раньше времени.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Кодер: два особых начала и один цикл</h2>
+<p>Чтобы посчитать DoD, нужны две предыдущие метки. У первой нет ни одной, у второй только одна. Поэтому первые 128 битов уходят на полную метку <code>ts[0]</code> и полный интервал <code>prevDelta</code>, а цикл начинается с <code>i = 2</code>. Если меток нет совсем или она одна, функция возвращается раньше.</p>
+<pre><code>delta := int64(uint64(ts[i]) - uint64(prevTS))    // новый интервал
+dod   := int64(uint64(delta) - uint64(prevDelta)) // насколько он изменился
+...
+prevDelta = delta                                 // запомнить для следующего шага
+prevTS = ts[i]</code></pre>
+<h3>Зачем вычитать через uint64</h3>
+<p>Разность двух <code>int64</code> может не поместиться в <code>int64</code>. Самый резкий случай: от <code>MinInt64</code> до <code>MaxInt64</code> расстояние 2<sup>64</sup> − 1, а код получит −1. Число неправильное, но потери нет: декодер прибавит −1 к <code>MinInt64</code>, снова перейдёт через край и попадёт точно в <code>MaxInt64</code>. Это работает как часы: сдвиг на 11 часов вперёд и на час назад приводит стрелку в одно место.</p>
+<p>Сами приведения типов не меняют ни одного бита. В Go переполнение <code>int64</code> определено так же, поэтому <code>ts[i] - prevTS</code> дало бы тот же результат. Запись через <code>uint64</code> сообщает читателю: переход через край здесь допустим и учтён. В C это было бы обязательным, там переполнение знакового числа не определено.</p>
+<h3>Что в конце</h3>
+<p><code>Flush</code> дополняет последний неполный байт нулями. <code>TotalBits</code> записывается до этого и нулей не считает. В примере сверху занят 161 бит, а в срезе 21 байт, то есть 168 битов. Семь лишних ещё понадобятся нам в разговоре о проверках.</p>
+<p><code>NewWriter(len(ts) + 16)</code> только заранее просит память: 16 байт на начало и по байту на метку с запасом. Если не хватит, буфер вырастет сам.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Ветки switch: сначала самое дешёвое</h2>
+<p>В Go <code>switch</code> без выражения проверяет условия сверху вниз и выполняет первую подходящую ветку. Диапазоны вложены друг в друга: число 10 подходит и для 14, и для 17, и для 20 битов. Порядок гарантирует, что оно получит самый короткий код. Введи своё значение и посмотри, где остановится проверка.</p>
+<div class="two">
+<div><label for="n">DoD в миллисекундах</label><input id="n" type="text" inputmode="text" autocomplete="off">
+<input id="sl" type="range" min="-100" max="100" aria-label="DoD, логарифмическая шкала">
+<div class="btn" id="np"></div>
+<p class="msg" id="nm" aria-live="polite"></p></div>
+<div class="panel" style="background:var(--soft)"><div id="cs"></div><div class="steps" id="ns"></div></div>
+</div>
+<h3>Что делает dod + 8191</h3>
+<p>В 14 битах помещаются числа от 0 до 16383, а DoD бывает отрицательным. Кодер записывает не само число, а расстояние до нижнего края диапазона. Край −8191 становится нулём, ноль становится 8191, а верхний край 8192 становится 16383, это 14 единиц. Декодер вычитает те же 8191. С 65535 и 524287 всё так же, только шире. Когда видишь в коде пару «+ константа» и «− константа», проверяй, что числа совпадают: на этом держится обратимость.</p>
+<p>Prometheus берёт те же диапазоны, но пишет младшие биты самого DoD, а при чтении восстанавливает знак: <code>if bits &gt; (1 &lt;&lt; (sz - 1)) { bits -= 1 &lt;&lt; sz }</code>. Поэтому размер одинаковый, а байты разные, и один формат нельзя читать декодером другого.</p>
+<h3>Почему граница должна быть точной</h3>
+<p><code>WriteBits(v, 14)</code> молча отбрасывает всё выше 14-го бита. Допустим, кто-то расширил условие до <code>dod &lt;= 8193</code>. Тогда 8193 + 8191 = 16384, это единица и 14 нулей. Единица отпадёт, запишутся нули, и декодер вернёт −8191. Ошибки не будет, просто все следующие метки окажутся неверными. Поэтому тесты проверяют каждый край и соседа за ним.</p>
+<p>У последней ветки сдвига нет: 64 битов хватает любому <code>int64</code>, и число пишется как есть. Метка в этом случае стоит 68 битов, дороже несжатой. Так кодек платит за то, чтобы принимать любые данные.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>readDoD: тот же switch, но по одному биту</h2>
+<p>Декодер ещё не знает число, поэтому не может проверить диапазон. Он читает префикс: каждая единица означает «спускайся к ветке пошире», ноль означает «остановись здесь». После четырёх единиц спускаться некуда, и нуля в конце не нужно.</p>
+<div class="panel"><div class="scroll"><table><thead><tr><th>Прочитано</th><th>Читаем ещё</th><th>Возвращаем</th></tr></thead><tbody>
+<tr><td>0</td><td>ничего</td><td>0</td></tr><tr><td>10</td><td>14 битов</td><td>v − 8191</td></tr><tr><td>110</td><td>17 битов</td><td>v − 65535</td></tr><tr><td>1110</td><td>20 битов</td><td>v − 524287</td></tr><tr><td>1111</td><td>64 бита</td><td>v</td></tr></tbody></table></div></div>
+<p>В коде это четыре почти одинаковых куска подряд: прочитать бит, проверить ошибку, при нуле дочитать число и выйти. Если понятен один, понятны все. Обрати внимание на <code>int64(v) - 8191</code>: сначала приведение, потом вычитание. При обратном порядке <code>v - 8191</code> считалось бы в <code>uint64</code>. Биты вышли бы те же, но промежуточное число выглядело бы огромным.</p>
+<h2 style="margin-top:36px">dodDecoder: память между вызовами</h2>
+<p>В кодере состояние живёт в локальных переменных цикла. У декодера цикл снаружи, поэтому всё, что нужно помнить, лежит в структуре:</p>
+<dl>
+<dt><code>pos</code> и <code>count</code></dt><dd>Сколько меток уже прочитано и сколько всего. Количество приходит снаружи: в самих битах его нет.</dd>
+<dt><code>curTS</code> и <code>prevDelta</code></dt><dd>Последняя метка и последний интервал. <code>curTS</code> заодно служит результатом: вызвал <code>next()</code>, получил <code>true</code>, прочитал <code>curTS</code>.</dd>
+<dt><code>err</code></dt><dd>Первая ошибка. <code>next()</code> возвращает только <code>bool</code>, поэтому <code>false</code> означает либо конец, либо поломку. Различить их можно, лишь заглянув в <code>err</code>. После ошибки все следующие вызовы сразу дают <code>false</code>.</dd>
+<dt><code>br</code> и <code>payload</code></dt><dd>Читатель битов с текущей позицией и исходные байты. Байты хранятся, чтобы <code>reset()</code> мог вернуться в начало без новой памяти.</dd>
+</dl>
+<p>Три ветки <code>switch d.pos</code> повторяют начало кодера. При <code>pos = 0</code> читается целая метка. При <code>pos = 1</code> читается целый интервал. Дальше всегда два сложения, и их порядок важен:</p>
+<pre><code>d.prevDelta = int64(uint64(d.prevDelta) + uint64(dod))   // DoD даёт новый интервал
+d.curTS     = int64(uint64(d.curTS) + uint64(d.prevDelta)) // интервал даёт новую метку</code></pre>
+<p>После первой строки имя <code>prevDelta</code> немного обманывает: в нём уже текущий интервал. Прошлым он станет к следующему вызову.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как декодер замечает, что данные испорчены</h2>
+<p>Биты не говорят, где они кончаются. У декодера есть только <code>count</code>, и он проверяет, сходится ли это число с потоком. Последнюю метку он отдаёт, только если после неё осталось не больше семи битов и все они нулевые. Это и делает <code>CheckZeroPadding</code>: такой хвост мог оставить <code>Flush</code>, а любой другой не мог.</p>
+<p>Испорти поток из пяти меток и посмотри, что вернёт каждый вызов <code>next()</code>.</p>
+<div class="btn" id="dm"></div>
+<div class="panel" style="background:var(--soft)"><div class="scroll"><table><thead><tr><th>Вызов</th><th>next()</th><th>curTS</th><th>Осталось битов</th></tr></thead><tbody id="dt"></tbody></table></div></div>
+<p class="msg" id="dx" aria-live="polite"></p>
+<p>Случай «count = 6» показывает границу этой защиты. Один нулевой бит значит «интервал не изменился», и семь нулей дополнения неотличимы от семи ровных меток. Поэтому голому <code>payload</code> верить нельзя. В этом проекте его оборачивают в блок: <code>count</code> лежит в заголовке, а контрольная сумма CRC32C покрывает и заголовок, и данные. <code>ParseBlock</code> проверит её раньше, чем начнётся декодирование.</p>
+<h3>Зачем minBits до make</h3>
+<p><code>DecodeDoDTimestamps</code> создаёт срез сразу на <code>count</code> меток. Если <code>count</code> испорчен и равен 4 294 967 295, это 32 ГиБ памяти ради 16 байт на входе. Поэтому сначала считается, сколько битов такой поток занял бы в лучшем случае:</p>
+<pre><code>minBits := uint64(64)                  // первая метка
+if count &gt;= 2 {
+    minBits = 128 + uint64(count-2)    // первая Δ и хотя бы по биту на остальные
+}
+if uint64(len(payload))*8 &lt; minBits {
+    return nil, io.ErrUnexpectedEOF
+}</code></pre>
+<p>Условие <code>count &gt;= 2</code> защищает и само вычитание: <code>count</code> беззнаковый, и при <code>count = 1</code> выражение <code>count-2</code> дало бы огромное число. Проверка грубая: она не доказывает, что данные целы, а только ограничивает память. На каждый бит входа приходится не больше одной метки в 8 байт.</p>
+<p>Последнее сравнение <code>len(out) != count</code> при нынешнем <code>next()</code> сработать не может: без ошибки цикл кончается только при <code>pos == count</code>. Это страховка на случай, если <code>next()</code> потом изменят.</p>
+<p class="sm">Проверено запуском кода на Go 1.27.5: биты, размеры и ответы декодера в таблице. Источники: <a href="https://github.com/ceth-x86/observability-lab/blob/main/12_timeseries_compression_columnar/tscompress/dod.go">dod.go</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/12_timeseries_compression_columnar/tscompress/dod_test.go">dod_test.go</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/12_timeseries_compression_columnar/bitstream/bitstream.go">bitstream.go</a>; Prometheus v3.17.0, <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a>; спецификация Go о <a href="https://go.dev/ref/spec#Integer_overflow">переполнении целых</a>. Почему вторая разность вообще сжимает метки, разбирает урок <a href="https://github.com/ceth-x86/observability-lab/blob/main/explain/integer-timestamp-encoding.html">о разностях и varint</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Кто-то решил, что при <code>dod == 0</code> обновлять нечего, и перенёс последние две строки цикла, <code>prevDelta = delta</code> и <code>prevTS = ts[i]</code>, внутрь остальных веток. Один из двух переносов безвреден, другой ломает данные. Какой и почему?</p>
+<details><summary>Показать ответ</summary><p>Безвреден перенос <code>prevDelta</code>: если DoD равен нулю, новый интервал равен старому, и присваивание ничего не меняет. А <code>prevTS</code> нужно обновлять всегда, потому что время идёт и при ровном шаге. На метках из примера после 31000 в <code>prevTS</code> осталось бы 16000. Следующий интервал вышел бы 46010 − 16000 = 30010, а DoD 15010 вместо 10. Декодер свою метку обновил, поэтому прибавит 30010 к 31000 и вернёт 61010 вместо 46010.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'),mn=x=>String(x).replace('-','−');
+let st={m:0,k:0,n:'10',d:0};
+const TS=[1000,16000,31000,46010,61010];
+// Строки dod.go с настоящими номерами
+const C=[[
+[33,'bw.WriteBits(uint64(ts[0]), 64)'],[41,'prevDelta := int64(uint64(ts[1]) - uint64(ts[0]))'],[42,'bw.WriteBits(uint64(prevDelta), 64)'],[45,'prevTS := ts[1]'],
+[47,'for i := 2; i < len(ts); i++ {'],[48,'  delta := int64(uint64(ts[i]) - uint64(prevTS))'],[49,'  dod := int64(uint64(delta) - uint64(prevDelta))'],[50,'  switch {'],
+[51,'  case dod == 0:'],[52,'    bw.WriteBit(0)'],[54,'  case dod >= -8191 && dod <= 8192:'],[55,'    bw.WriteBits(0b10, 2)'],[58,'    bw.WriteBits(uint64(dod+8191), 14)'],
+[87,'  prevDelta = delta'],[88,'  prevTS = ts[i]'],[92,'return bw.Flush(), stats, nil']],[
+[135,'switch d.pos {'],[136,'case 0:'],[137,'  v, err := d.br.ReadBits(64)'],[142,'  d.curTS = int64(v)'],[143,'case 1:'],[144,'  v, err := d.br.ReadBits(64)'],[149,'  d.prevDelta = int64(v)'],[150,'  d.curTS = int64(uint64(d.curTS) + uint64(d.prevDelta))'],
+[151,'default:'],[152,'  dod, err := readDoD(&d.br)'],[157,'  d.prevDelta = int64(uint64(d.prevDelta) + uint64(dod))'],[158,'  d.curTS = int64(uint64(d.curTS) + uint64(d.prevDelta))'],
+[161,'d.pos++'],[162,'if d.pos == d.count && !d.br.CheckZeroPadding() {'],[166,'return true']]];
+// Лента: подпись, префикс, биты, широкий блок
+const T=[['ts[0]','','1000 · 64 бита',1],['первая Δ','','15000 · 64 бита',1],['DoD 0','0',''],['DoD +10','10','10000000001001'],['DoD −10','10','01111111110101'],['дополнение','','0000000']];
+const _='–';
+// Шаг: строки, переменные, номер блока на ленте, сколько блоков готово, текст
+const E=[{l:[33],v:[_,_,_,_,_],b:0,n:1,t:'Первая метка пишется целиком: сравнивать её не с чем.'},
+ {l:[41,42,45],v:[_,_,_,15000,16000],b:1,n:2,t:'Вторая метка превращается в интервал 15000 и тоже занимает 64 бита. Теперь кодер помнит прошлый интервал и прошлую метку.'}];
+let pd=15000,pt=16000;
+for(let i=2;i<5;i++){const d=TS[i]-pt,D=d-pd;
+ E.push({l:[47,48,49],v:[i,d,D,pd,pt],b:-1,n:i,t:`Метка ${TS[i]}: интервал ${TS[i]} − ${pt} = ${d}, он ${D?`изменился на ${mn(D)}`:'не изменился'}. Пока ничего не записано.`});
+ E.push({l:D?[54,55,58]:[51,52],v:[i,d,D,pd,pt],b:i,n:i+1,t:D?`Сработала вторая ветка. Сначала префикс 10, затем ${mn(D)} + 8191 = ${D+8191} в 14 битах. Всего 16.`:'Сработала первая ветка: вся метка уместилась в один бит.'});
+ pd=d;pt=TS[i];
+ E.push({l:[87,88],v:[i,d,D,pd,pt],b:-1,n:i+1,t:i<4?'Текущий интервал и текущая метка становятся прошлыми. Без этого следующее вычитание будет неверным.':'Состояние обновлено, но меток больше нет, цикл закончится.'})}
+E.push({l:[92],v:[_,_,_,pd,pt],b:5,n:6,t:'Flush дополняет последний байт семью нулями. Данных 161 бит, в срезе 21 байт. Без сжатия было бы 40 байт.'});
+const D=[{l:[136,137,142,161,166],v:[1,_,0,1000],b:0,n:1,t:'Первый вызов next(). Ветка case 0 читает целую метку, pos становится 1. Метку 1000 уже можно забрать.'},
+ {l:[143,144,149,150,161,166],v:[2,_,15000,16000],b:1,n:2,t:'Второй вызов. Прочитан интервал 15000, сложение даёт 1000 + 15000 = 16000.'}];
+pd=15000;pt=16000;
+for(let i=2;i<5;i++){const x=TS[i]-pt,d=x-pd;
+ D.push({l:[151,152],v:[i,d,pd,pt],b:i,n:i+1,t:d?`readDoD видит 1, потом 0: значит, читать 14 битов. Получилось ${d+8191}, минус 8191 даёт ${mn(d)}.`:'readDoD прочитал один бит 0 и сразу вернул 0.'});
+ D.push({l:[157,158,161,...(i===4?[162]:[166])],v:[i+1,d,x,TS[i]],b:-1,n:i+1,t:`Два сложения: интервал ${pd} ${d<0?'−':'+'} ${Math.abs(d)} = ${x}, метка ${pt} + ${x} = ${TS[i]}.`+(i===4?' pos стал равен count, поэтому пора проверить хвост.':'')});
+ pd=x;pt=TS[i]}
+D.push({l:[162,166],v:[5,-10,15000,61010],b:5,n:6,t:'Осталось семь битов, и все нулевые. CheckZeroPadding доволен, next() возвращает true. Следующий вызов вернёт false без ошибки.'});
+const S=[E,D],N=[['i','delta','dod','prevDelta','prevTS'],['pos','dod','prevDelta','curTS']];
+function step(){
+ const a=S[st.m],s=a[st.k],p=a[st.k-1];
+ $('mE').setAttribute('aria-pressed',!st.m);$('mD').setAttribute('aria-pressed',!!st.m);
+ $('code').innerHTML=C[st.m].map(([n,c])=>`<div class="${s.l.includes(n)?'on':''}"><span>${n}</span>${esc(c)}</div>`).join('');
+ $('vars').innerHTML=N[st.m].map((n,i)=>`<div class="${s.v[i]!==_&&(!p||p.v[i]!==s.v[i])?'ch':''}"><span>${n}</span>${mn(s.v[i])}</div>`).join('');
+ $('tape').innerHTML=T.map((g,i)=>`<div class="g ${i===s.b?'now':''} ${!st.m&&i>=s.n?'no':''}"><p>${g[3]?`<i class="w">${g[2]}</i>`:[...g[1]].map(b=>`<i class="pf">${b}</i>`).join('')+[...g[2]].map(b=>`<i>${b}</i>`).join('')}</p>${g[0]}</div>`).join('');
+ $('msg').textContent=s.t;$('bk').disabled=!st.k;$('fw').disabled=st.k===a.length-1;
+}
+const R=[[14,8191n,'10'],[17,65535n,'110'],[20,524287n,'1110']];
+const PN=['0','10','-8191','8192','8193','-8192','65537','524289'];
+function sw(){
+ $('np').innerHTML=PN.map((x,i)=>`<button id="q${i}" data-v="${x}" aria-pressed="${x===st.n}">${mn(x)}</button>`).join('');
+ let n;try{const s=st.n.trim().replace('−','-');if(!/^[-+]?\d+$/.test(s))throw 0;n=BigInt(s.replace('+',''));if(BigInt.asIntN(64,n)!==n)throw 0}catch{$('nm').textContent='Нужно целое число, которое помещается в int64.';$('cs').innerHTML=$('ns').innerHTML='';return}
+ let h=n===0n?0:R.findIndex(([,o])=>n>=-o&&n<=o+1n)+1;if(n!==0n&&!h)h=4;
+ const c=['case dod == 0','case −8191 … 8192','case −65535 … 65536','case −524287 … 524288','default'],b=[1,16,20,24,68];
+ $('cs').innerHTML=c.map((x,i)=>`<div class="case ${i===h?'hit':i>h?'skip':''}"><span>${x}</span><b>${i<h?'нет':i===h?b[i]+(b[i]===1?' бит':b[i]===24?' бита':' битов'):'не дошли'}</b></div>`).join('');
+ const r=R[h-1];
+ $('ns').innerHTML=(r?[['запись',`${mn(n)} + ${r[1]} = ${n+r[1]}`],['биты',`<b>${r[2]}</b> ${(n+r[1]).toString(2).padStart(r[0],'0')}`],['чтение',`${n+r[1]} − ${r[1]} = ${mn(n)}`]]:h?[['биты',`<b>1111</b> ${BigInt.asUintN(64,n).toString(2).padStart(64,'0')}`]]:[['биты','<b>0</b>']]).map(x=>`<div>${x[0]}: ${x[1]}</div>`).join('');
+ const e={'8192':'Верхний край: после сдвига все 14 битов стали единицами. Дальше места нет.','-8191':'Нижний край: после сдвига получился ноль.','8193':'На единицу дальше края. В 14 битов не помещается, работает следующая ветка.','-8192':'Диапазон несимметричный: 8192 ещё входит в 14 битов, а −8192 уже нет.'};
+ $('nm').textContent=e[n]||(h===0?'Интервал не изменился. После префикса читать нечего.':h===4?'Ни один диапазон не подошёл. Число пишется целиком, без сдвига.':'Подвигай ползунок к краям диапазона и следи, как меняется ветка и размер.');
+}
+// Ответы next(), снятые с настоящего декодера: [результат, curTS, осталось битов]
+const A=[[1,1000,104],[1,16000,40],[1,31000,39],[1,46010,23]];
+const EOF='io.ErrUnexpectedEOF',CM='ErrCountMismatch';
+const X=[['Без ошибок',[...A,[1,61010,7],[0,61010,7]],'','Пять меток, потом false при пустом err: обычный конец.'],
+['Обрезан байт',[...A.map(([a,b,c])=>[a,b,c-8]),[0,46010,13]],EOF,'После 46010 осталось 15 битов. Два ушло на префикс, а 14 битов числа уже не набрать. ReadBits не читает часть числа, а сразу возвращает ошибку.'],
+['Лишний байт',[...A.map(([a,b,c])=>[a,b,c+8]),[0,61010,15]],CM,'Метки прочитаны, но остаток 15 битов: Flush столько оставить не мог. Последняя метка не отдаётся, хотя уже посчитана.'],
+['Единица в хвосте',[...A,[0,61010,7]],CM,'Длина хвоста правильная, но он не нулевой. Значит, эти биты записал не Flush.'],
+['count = 4',[...A.slice(0,3),[0,46010,23]],CM,'Декодер думает, что 46010 последняя, а впереди ещё 23 бита.'],
+['count = 6',[...A,[1,61010,7],[1,76010,6],[0,76010,6]],'','Декодер выдумал шестую метку 76010: принял ноль из хвоста за DoD = 0. Ошибки нет. То же будет для count до 12.']];
+function dmg(){
+ const x=X[st.d];
+ $('dm').innerHTML=X.map((y,i)=>`<button id="d${i}" data-i="${i}" aria-pressed="${i===st.d}">${y[0]}</button>`).join('');
+ $('dt').innerHTML=x[1].map((r,i)=>`<tr><td>${i+1}</td><td class="${r[0]?'ok':x[2]?'x':''}">${!!r[0]}</td><td>${r[1]}${st.d===5&&i===5?' <span class="x">выдумана</span>':''}</td><td>${r[2]}</td></tr>`).join('');
+ $('dx').innerHTML=`<strong>err = <code>${x[2]||'nil'}</code>.</strong> ${x[3]}`;
+}
+const on=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){f(b);$(b.id)?.focus()}});
+on('mE',()=>{st.m=st.k=0;step()});on('mD',()=>{st.m=1;st.k=0;step()});
+$('bk').addEventListener('click',()=>{st.k=Math.max(0,st.k-1);step()});
+$('fw').addEventListener('click',()=>{st.k=Math.min(S[st.m].length-1,st.k+1);step()});
+$('rs').addEventListener('click',()=>{st.k=0;step()});
+const pos=()=>{const n=Number(st.n.replace('−','-'));if(Number.isFinite(n))$('sl').value=Math.sign(n)*Math.min(100,Math.log10(Math.abs(n)+1)/6.3*100)};
+$('sl').addEventListener('input',e=>{const s=+e.target.value;st.n=String(Math.sign(s)*Math.round(10**(Math.abs(s)/100*6.3)-1)||0);$('n').value=mn(st.n);sw()});
+$('n').addEventListener('input',e=>{st.n=e.target.value;pos();sw()});
+on('np',b=>{st.n=b.dataset.v;$('n').value=mn(st.n);pos();sw()});
+on('dm',b=>{st.d=+b.dataset.i;dmg()});
+const all=()=>{$('n').value=mn(st.n);pos();step();sw();dmg()};
+st.k=6;all();
+keep(()=>st,d=>{st=d;all()});
+}</script>
+</body></html>
