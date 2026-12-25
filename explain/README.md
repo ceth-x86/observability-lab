@@ -6,8 +6,6 @@ GitHub показывает HTML как исходный код. Чтобы ув
 
 ## Уроки
 
-- [writebit.html](writebit.html): как `writeBit()` из Prometheus TSDB дописывает один бит в поток байтов.
-
 Неделя 3, SLO и алерты (лучше читать по порядку):
 
 - [user-centered-sli.html](user-centered-sli.html): что считать хорошим и валидным событием и почему отказ исчезает из знаменателя.
@@ -18,6 +16,7 @@ GitHub показывает HTML как исходный код. Чтобы ув
 Неделя 12, сжатие временных рядов и колоночные кодировки (лучше читать по порядку):
 
 - [integer-timestamp-encoding.html](integer-timestamp-encoding.html): первая и вторая разности меток времени, varint и zigzag.
+- [writebit.html](writebit.html): как `writeBit()` из Prometheus TSDB дописывает один бит в поток байтов.
 - [xor-float-encoding.html](xor-float-encoding.html): как XOR сжимает `float64` и почему ему мешают десятичные дроби.
 - [rle-dictionary-bitpacking.html](rle-dictionary-bitpacking.html): словарь, серии и упаковка битов, влияние порядка строк.
 - [column-locality-nulls.html](column-locality-nulls.html): колоночная раскладка, кэш-линии и три способа хранить NULL.
