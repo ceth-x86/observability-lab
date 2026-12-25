@@ -222,23 +222,25 @@ func GenerateVendorSmoothSeries(n int, seed int64) ([]int64, []float64) {
 	return ts, vals
 }
 
-// GenerateNoisyJitteredSeries creates a worst-case production series:
-// high-entropy noisy float64 gauge + high-jitter / 5% out-of-order timestamps.
-func GenerateNoisyJitteredSeries(n int, seed int64) ([]int64, []float64) {
-	ds := GenerateNoisyGauges(n, seed)
-	rng := rand.New(rand.NewSource(seed + 999))
+// GenerateIrregularTimestamps creates timestamps with up to two independent problems:
+// irregular 5s..45s intervals (otherwise an exact 15s grid) and 5% of points shifted 10s..120s back.
+// Each problem has its own random stream, so switching one off does not change the other.
+func GenerateIrregularTimestamps(n int, seed int64, irregular, outOfOrder bool) []int64 {
+	steps := rand.New(rand.NewSource(seed))
+	shifts := rand.New(rand.NewSource(seed + 999))
 
 	ts := make([]int64, n)
 	cur := baseTimestampMs
 	for i := 0; i < n; i++ {
-		// Irregular scrape intervals (5s..45s) + occasional out-of-order late arrival
-		step := 5_000 + rng.Int63n(40_000)
+		step := int64(15_000)
+		if irregular {
+			step = 5_000 + steps.Int63n(40_000)
+		}
 		cur += step
 		ts[i] = cur
-		if i > 2 && rng.Float64() < 0.05 {
-			// Out-of-order timestamp shifted backward by 10s..120s
-			ts[i] -= 10_000 + rng.Int63n(110_000)
+		if outOfOrder && i > 2 && shifts.Float64() < 0.05 {
+			ts[i] -= 10_000 + shifts.Int63n(110_000)
 		}
 	}
-	return ts, ds.Values
+	return ts
 }

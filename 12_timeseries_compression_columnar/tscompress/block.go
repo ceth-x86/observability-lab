@@ -10,13 +10,15 @@ import (
 
 const (
 	// BlockVersion is the current binary block framing version.
-	BlockVersion uint8 = 1
+	// Version 2 widened the DoD buckets from 7/9/12 to 14/17/20 bits; version 1 blocks are rejected
+	// because the old payload would decode to wrong timestamps.
+	BlockVersion uint8 = 2
 	// HeaderSize is the fixed size in bytes of the block header.
 	// Layout (little-endian):
 	//   [0:4]   Magic      = "TSCB"
-	//   [4]     Version    = 1
+	//   [4]     Version    = 2
 	//   [5]     CodecID    (uint8)
-	//   [6:8]   Flags      (uint16, 0 in v1)
+	//   [6:8]   Flags      (uint16, 0 in v2)
 	//   [8:12]  Count      (uint32)
 	//   [12:20] MinTS      (int64)
 	//   [20:28] MaxTS      (int64)
@@ -287,9 +289,9 @@ func EncodeSeriesBlocks(ts []int64, vals []float64, blockSize int) ([][]byte, Do
 
 		totalDoD.Samples += dStats.Samples
 		totalDoD.ZeroDoD += dStats.ZeroDoD
-		totalDoD.Bucket7Bit += dStats.Bucket7Bit
-		totalDoD.Bucket9Bit += dStats.Bucket9Bit
-		totalDoD.Bucket12Bit += dStats.Bucket12Bit
+		totalDoD.Bucket14Bit += dStats.Bucket14Bit
+		totalDoD.Bucket17Bit += dStats.Bucket17Bit
+		totalDoD.Bucket20Bit += dStats.Bucket20Bit
 		totalDoD.Bucket64Bit += dStats.Bucket64Bit
 		totalDoD.TotalBits += dStats.TotalBits
 
