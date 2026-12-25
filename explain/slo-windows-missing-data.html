@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Окна SLO и пропуски данных</title>
+<meta name="claude:search" content="Интерактивный урок на русском об окнах измерения SLO и пропущенных данных. Читатель убирает минуты из часа телеметрии, меняет правила для пропусков и опозданий и видит, как сдвигается остаток бюджета, затем двигает день и сравнивает скользящее и календарное окно. Тёмно-зелёная сетка из 60 минут. Missing data, late data, rolling window, absent, PromQL.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.g{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+.g button{min-height:0;aspect-ratio:1.25;padding:0;border:0;background:var(--lime);color:#00463c;display:grid;place-items:center;font-size:14px;border-radius:4px}
+.g .bad{background:var(--cor);color:#2b0600}.g .off{background:transparent;border:2px dashed #8fb3aa;color:#fff}.g .late{outline:3px solid #fff;outline-offset:-3px}.g .few{background:#a9cf9a}
+.g .drop{background:transparent;border:2px dashed var(--cor);color:#fff;outline:0}
+.days{display:grid;grid-template-columns:repeat(70,minmax(0,1fr));gap:1px;height:46px;align-items:end;background:var(--bg);border-radius:4px;overflow:hidden}
+.days i{height:14px;background:var(--line)}.days .in1{background:var(--acc);height:22px}.days .hit{height:46px!important;background:var(--bad)}.days .out{opacity:.4}.days .fut{background:transparent}
+.tr{margin:14px 0}.tr>span{display:flex;justify-content:space-between;gap:12px;margin-bottom:4px}
+</style></head><body>
+<header><div class="in">
+<h1>Один и тот же час, четыре разных SLI</h1>
+<p>Формула «хорошие / валидные» подразумевает, что все события на месте. На деле минута телеметрии может потеряться, а другая прийти с опозданием. Что с ними делать, решаешь ты, и от решения зависит, цел ли бюджет. Здесь час из 60 минут при цели 99%. Нажми на любую минуту, чтобы её потерять.</p>
+<div class="two"><div>
+<div class="g" id="g"></div>
+<p class="sm" style="margin-top:10px">В клетке число медленных запросов за минуту. Пунктир — данных нет. Белая рамка — минута пришла на 3 минуты позже при допуске 90 с. Клетки темнее — тихий период, 10 запросов в минуту вместо 200.</p>
+</div><div>
+<div class="ctl"><b>Минуты нет: что делать</b><div class="btn" id="mi"></div></div>
+<div class="ctl"><b>Минута опоздала: что делать</b><div class="btn" id="la"></div></div>
+<div class="btn"><button id="reset">Вернуть исходные данные</button></div>
+<div class="figs"><div><b id="sli"></b><span>SLI</span></div><div><b id="left"></b><span>бюджета осталось</span></div><div><b id="frac"></b><span>хорошие / валидные</span></div><div><b id="cov"></b><span>покрытие: минуты с данными</span></div></div>
+</div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Данные и правила повторяют лабораторную третьей недели из репозитория observability-lab. С исходными данными результаты совпадают с её выводом.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Пропуск не хороший и не плохой</h2>
+<p>Клетка без данных может означать спокойную минуту без запросов, упавший сервис, перегруженный коллектор или обрыв сети до хранилища. По самому пропуску этого не узнать. Поэтому калькулятор не угадывает, а требует выбрать правило, и у каждого своя цена.</p>
+<dl>
+<dt>Исключить</dt><dd>Минута выпадает и из числителя, и из знаменателя. Ничего не выдумываем, но молча предполагаем, что пропавшая минута похожа на остальные. Если сервис падает вместе с метриками, это предположение неверно именно тогда, когда важно.</dd>
+<dt>Считать плохой</dt><dd>Добавляем в знаменатель оценку трафика, здесь 10 запросов на минуту, и ни одного хорошего. Осторожно, но результат зависит от оценки. Потеряй минуту с обычными 200 запросами, и оценка 10 окажется занижена в двадцать раз.</dd>
+<dt>Отказаться считать</dt><dd>Числа не будет, пока данные неполны. Подходит для отчёта, за который платят штраф. Для алерта опасно: один пропуск отключает наблюдение.</dd>
+</dl>
+<p>Какое бы правило ты ни выбрал, рядом с SLI показывай <strong>покрытие</strong>. 99,9% при покрытии 100% и 99,9% при покрытии 60% — разные утверждения.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Опоздавшие данные чаще плохие</h2>
+<p>Выбери «Отбросить» для опоздавшей минуты. Остаток бюджета вырастет с 17,6% до 23,4%, хотя пользователям лучше не стало. В этой минуте было 8 медленных запросов, и вместе с ней исчезли именно плохие события.</p>
+<p>Так бывает не случайно. Успешный запрос завершается за 20 мс и сразу попадает в счётчик. Запрос, который упрётся в тайм-аут 30 секунд, попадёт туда через 30 секунд. Перегрузка, которая портит ответы, тормозит и доставку телеметрии. Поэтому самый свежий край графика почти всегда выглядит лучше правды.</p>
+<h3>Что с этим делают</h3>
+<ul>
+<li><strong>Различают время события и время приёма.</strong> Точку кладут в ту минуту, когда событие произошло, а по разнице времён видят опоздание.</li>
+<li><strong>Сдвигают вычисление назад.</strong> Правило смотрит не на последнюю секунду, а чуть в прошлое. В vmalert за это отвечает <code>eval_delay</code>. Платишь задержкой алерта.</li>
+<li><strong>Пересчитывают историю.</strong> Recording rule записал результат в 10:43 и больше к нему не вернётся. Если в 10:45 дошла минута 10:42, сырые ряды станут верными, а записанный SLI останется старым. Для отчёта его считают заново по исходным данным. В vmalert есть режим replay, который прогоняет правила по прошлому периоду.</li>
+</ul>
+<p>Алерт и отчёт здесь расходятся законно. Алерт обязан решить сейчас по неполным данным, а отчёт может подождать.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как «нет данных» выглядит в PromQL</h2>
+<p>Есть три ситуации, которые на пустом графике неотличимы:</p>
+<dl>
+<dt>Ряд есть, ошибок 0</dt><dd>Счётчик опрашивается и не растёт, <code>rate</code> возвращает 0. Это знание: ошибок действительно не было.</dd>
+<dt>Запросов не было</dt><dd>Знаменатель тоже 0, и деление <code>0 / 0</code> даёт <code>NaN</code>. Сравнение <code>NaN &gt; 0.0144</code> ложно, алерт молчит. Для сервиса без трафика это верно, но если трафик обязан быть, нужен отдельный сигнал.</dd>
+<dt>Рядов нет</dt><dd>Цель не опрашивается. Запрос возвращает пустой набор, сравнивать нечего, алерт тоже молчит.</dd>
+</dl>
+<p>Последний случай опаснее всего. Без <code>keep_firing_for</code> правило Prometheus перестаёт гореть при первой же проверке, где условие не выполнено. Сервис упал, алерт загорелся, затем исчезли метрики, и дежурный видит, что проблема «решена». Поэтому полноту данных проверяют своим правилом:</p>
+<pre><code># цель известна, но опросить её не удалось
+up{job="checkout"} == 0
+
+# рядов нет вообще: пропала цель или её описание
+absent(up{job="checkout"})
+
+# данные есть, а трафик исчез, хотя сутки назад был
+sum(rate(http_requests_total{job="checkout"}[10m])) == 0
+and
+sum(rate(http_requests_total{job="checkout"}[10m] offset 1d)) &gt; 0</code></pre>
+<h3>Ошибок ещё ни разу не было</h3>
+<p>Ряд с меткой <code>code="500"</code> обычно появляется только после первой ошибки. До неё числитель пуст, и всё отношение тоже пустое, хотя сервис идеален. Частый рецепт <code>or vector(0)</code> превращает пустоту в ноль, но делает это всегда, в том числе когда пропали все метрики. Надёжнее при старте процесса создать нужные ряды со значением 0. Тогда ноль означает ноль, а пустота означает поломку сбора.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Окно решает, когда прошлое простят</h2>
+<p>Даже с полными данными SLI зависит от того, за какой период его считать. Пусть на 27-й день случился отказ на 75% бюджета, а в остальные дни уходит по 0,4%. Двигай сегодняшний день и следи за переходами 30 → 31 и 56 → 57.</p>
+<label for="day">Сегодня день <b id="dayn"></b></label>
+<input type="range" id="day" min="27" max="70" value="31">
+<div class="tr"><span>Календарный месяц <b id="cl"></b></span><div class="days" id="d1"></div></div>
+<div class="tr"><span>Скользящие 30 дней <b id="rl"></b></span><div class="days" id="d2"></div></div>
+<p class="msg" id="dmsg" aria-live="polite"></p>
+<h3>Когда какое</h3>
+<p><strong>Скользящее окно</strong> ближе к памяти пользователя: отказ не забывается от смены даты. По нему принимают ежедневные решения и строят алерты. <strong>Календарное</strong> совпадает с договором и отчётом, зато создаёт странный стимул: первого числа можно снова рисковать, хотя вчера был пожар.</p>
+<p>Для скользящего окна удобнее 28 дней, а не 30. В нём всегда ровно четыре недели, и выходные с их слабым трафиком не то попадают в окно пятый раз, то нет.</p>
+<h3>Длина окна</h3>
+<p>Короткое быстро реагирует, но в нём мало событий, и одна ошибка сильно двигает долю. Длинное устойчиво, но сглаживает то, что происходит сейчас. Поэтому одну и ту же цель проверяют по-разному: бюджет ведут за 28 или 30 дней, а алерты смотрят на минуты и часы.</p>
+<h3>Границы окна</h3>
+<p>Окно берут полуоткрытым: <code>[начало, конец)</code>. Событие ровно в 11:00 относится к следующему часу. Если включить оба конца, соседние окна посчитают его дважды. По той же причине в калькулятор передают прирост за минуту, а не значение счётчика: сложив накопленные значения, посчитаешь одни и те же запросы много раз.</p>
+<p class="sm">Источники: <a href="https://sre.google/workbook/implementing-slos/">SRE Workbook, Implementing SLOs</a> (окна), <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus, Alerting rules</a>, <a href="https://prometheus.io/docs/practices/instrumentation/">Prometheus, Instrumentation</a> (отсутствующие метрики), <a href="https://docs.victoriametrics.com/victoriametrics/vmalert/">документация vmalert</a> (<code>eval_delay</code>, replay). Калькулятор: <a href="https://github.com/ceth-x86/observability-lab/tree/main/03_slo_error_budget_burn_rate">03_slo_error_budget_burn_rate</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Сервис принимает 100 запросов в минуту, цель 99% за час. С 10:20 до 10:30 узел недоступен: пользователи получают ошибки, а метрики не собираются. Остальные 50 минут данные полные, в них 10 плохих запросов. Что покажет правило «исключить», каков настоящий SLI и какой второй показатель выдал бы проблему?</p>
+<details><summary>Показать ответ</summary><p>«Исключить» видит 4990 хороших из 5000, то есть 99,8%, и 80% бюджета в запасе. На самом деле за 10 минут не удались ещё 1000 запросов: 4990 / 6000 ≈ 83,2%, бюджет превышен почти в 17 раз. Проблему выдало бы покрытие: 50 минут из 60, то есть 83,3%. Сигналом во время самого сбоя был бы <code>up == 0</code>.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const M={ex:'Исключить',bad:'Считать плохой',rej:'Отказаться считать'},LT={inc:'Учесть',drop:'Отбросить',rej:'Отказаться считать'};
+// Нагрузка из лабораторной: 200 запросов/мин, тихие минуты 15–19, деградация 40–44.
+const data=Array.from({length:60},(_,m)=>{const q=m>=15&&m<20;return{n:q?10:200,slow:q?+(m===15):m>=40&&m<45?8:1,late:m===42}});
+let st={mi:'ex',la:'inc',gone:[17],day:31};
+function calc({mi,la,gone}){
+  let good=0,valid=0,here=0,late=0;
+  data.forEach((d,m)=>{if(gone.includes(m))return;if(d.late){late++;if(la==='drop')return}good+=d.n-d.slow;valid+=d.n;here++});
+  const miss=60-here,r={good,valid,miss,cov:here/60*100};
+  if(late&&la==='rej')return{...r,err:'Одна минута опоздала больше чем на 90 с.'};
+  if(miss&&mi==='rej')return{...r,err:`Нет данных за ${miss} мин из 60.`};
+  if(mi==='bad')r.valid+=miss*10;
+  if(!r.valid)return{...r,err:'Нет ни одного валидного события, делить не на что.'};
+  r.sli=r.good/r.valid*100;r.left=(1-(r.valid-r.good)/(r.valid*.01))*100;return r;
+}
+self.calcWin=calc;
+const pc=(x,d)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d})+'%',hh=m=>'10:'+String(m).padStart(2,'0');
+function draw(){
+  $('g').innerHTML=data.map((d,m)=>{const off=st.gone.includes(m),dr=d.late&&st.la==='drop'&&!off;
+    return`<button id="m${m}" data-m="${m}" aria-pressed="${off}" class="${off?'off':dr?'drop':(d.slow/d.n>.01?'bad':d.n<20?'few':'')+(d.late?' late':'')}" title="${hh(m)}" aria-label="${hh(m)}, ${off?'данных нет':`медленных ${d.slow} из ${d.n}`+(d.late?', опоздала':'')}">${off||dr?'':d.slow}</button>`}).join('');
+  for(const [id,o,k] of [['mi',M,'mi'],['la',LT,'la']])$(id).innerHTML=Object.entries(o).map(([v,t])=>`<button id="${id}-${v}" data-k="${k}" data-v="${v}" aria-pressed="${st[k]===v}">${t}</button>`).join('');
+  const r=calc(st);
+  $('sli').textContent=r.err?'нет':pc(r.sli,2);$('left').textContent=r.err?'нет':pc(r.left,1);$('left').className=r.err||r.left<0?'neg':'pos';
+  $('frac').textContent=r.err?'нет':r.good.toLocaleString('ru')+' / '+r.valid.toLocaleString('ru');$('cov').textContent=pc(r.cov,1);
+  const lateHere=!st.gone.includes(42);
+  $('msg').textContent=r.err?'Расчёт остановлен. '+r.err+' Число не покажем, чтобы его не приняли за правду.':
+    (r.left<0?'Бюджет исчерпан. ':'')+(lateHere&&st.la==='drop'?'Отброшенная минута сама стала пропуском, а 8 её медленных запросов исчезли из расчёта.':st.mi==='bad'&&r.miss?`Пропущено минут: ${r.miss}. В знаменатель добавлено ${r.miss*10} выдуманных плохих событий.`:r.miss?`Пропущено минут: ${r.miss}. Их нет в расчёте, о потере говорит только покрытие.`:'Все минуты на месте, правило для пропусков ни на что не влияет.');
+}
+function days(){
+  const t=st.day,cost=d=>d===27?75:.4,cs=t<=30?1:t<=60?31:61,rs=t-29;
+  const sum=a=>{let s=0;for(let d=a;d<=t;d++)s+=cost(d);return 100-s};
+  const row=a=>Array.from({length:70},(_,i)=>{const d=i+1,on=d>=a&&d<=t;return`<i class="${d>t?'fut':''} ${on?'in1':''} ${d===27?'hit':''} ${d===27&&!on?'out':''}"></i>`}).join('');
+  const c=sum(cs),r=sum(rs);
+  $('dayn').textContent=t;$('d1').innerHTML=row(cs);$('d2').innerHTML=row(rs);$('cl').textContent='осталось '+pc(c,1);$('rl').textContent='осталось '+pc(r,1);
+  $('dmsg').textContent=t<=30?'Отказ внутри обоих окон, остатки близки.':t<=56?'Календарь начал новый месяц и простил отказ. Скользящее окно помнит его до 56-го дня включительно.':'Отказ вышел и из скользящего окна: бюджет вернулся сам, без единого исправления.';
+}
+self.calcDays=()=>[$('cl').textContent,$('rl').textContent];
+document.querySelector('header').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='reset')st={...st,mi:'ex',la:'inc',gone:[17]};
+  else if(b.dataset.m){const m=+b.dataset.m;st.gone=st.gone.includes(m)?st.gone.filter(x=>x!==m):[...st.gone,m]}
+  else st[b.dataset.k]=b.dataset.v;
+  draw();$(b.id).focus()});
+$('day').oninput=()=>{st.day=+$('day').value;days()};
+draw();days();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&M[d.mi]&&LT[d.la]&&Array.isArray(d.gone)){st=d;$('day').value=st.day;draw();days()}});
+}</script></body></html>
