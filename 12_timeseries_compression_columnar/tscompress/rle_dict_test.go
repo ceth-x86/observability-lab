@@ -100,7 +100,7 @@ type decodeErrorCase struct {
 	want    error
 }
 
-func checkDecodeErrors(t *testing.T, decode func([]byte, uint32) ([]string, error), cases []decodeErrorCase) {
+func checkDecodeErrors[T any](t *testing.T, decode func([]byte, uint32) ([]T, error), cases []decodeErrorCase) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func checkDecodeErrors(t *testing.T, decode func([]byte, uint32) ([]string, erro
 				t.Fatalf("decode(% x, count=%d) error = %v, want %v", tc.payload, tc.count, err, tc.want)
 			}
 			if got != nil {
-				t.Fatalf("decode(% x, count=%d) returned %q along with an error", tc.payload, tc.count, got)
+				t.Fatalf("decode(% x, count=%d) returned %v along with an error", tc.payload, tc.count, got)
 			}
 		})
 	}
