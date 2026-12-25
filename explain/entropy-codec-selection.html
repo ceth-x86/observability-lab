@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Энтропия данных и выбор кодека</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как предсказать сжатие до бенчмарка. Читатель собирает ряд из тренда, шума, повторов и скачков и сравнивает энтропию самих значений, разностей и вторых разностей с размером после varint и XOR. Сиреневая страница с графиком и гистограммами. Codec selection, LZ4, ZSTD, data patterns, compression benchmark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#c9b8ff,#2a1c58);--acc:light-dark(#5a35c9,#c9b8ff)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+svg{display:block;width:100%;height:170px}
+.hs{display:grid;gap:16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));margin:10px 0}
+.hs h3{margin:0;font-size:16px}.hg{display:flex;align-items:end;gap:1px;height:74px;border-bottom:2px solid var(--line);margin:4px 0}.hg i{flex:1;background:var(--acc);min-height:0}.hs b{font-size:26px}
+ol.fl{list-style:none;padding:0;max-width:860px}ol.fl li{max-width:none;padding:12px 16px;background:var(--bg);border-radius:8px;margin:0 0 8px}
+</style></head><body>
+<header><div class="in">
+<h1>Предскажи сжатие до того, как запустишь бенчмарк</h1>
+<p>Кодек не создаёт сжатие, он только забирает предсказуемость, которая уже есть в данных. Поэтому сначала смотрят на ряд и спрашивают: что здесь можно угадать? Собери ряд из четырёх свойств и посмотри, какое преобразование превращает его в самые скучные числа.</p>
+<div class="two">
+<div><label for="tr">Постоянный рост за шаг: <b id="trn"></b></label><input type="range" id="tr" min="0" max="100" value="40">
+<label for="no">Шум вокруг линии: <b id="non"></b></label><input type="range" id="no" min="0" max="12" value="3"></div>
+<div><label for="re">Доля точек без изменений: <b id="ren"></b></label><input type="range" id="re" min="0" max="100" value="0">
+<label for="wa">Случайное блуждание за шаг: <b id="wan"></b></label><input type="range" id="wa" min="0" max="12" value="0"></div></div>
+<div class="panel"><svg id="ch" role="img" aria-label="Первые 200 точек ряда"></svg>
+<div class="hs" id="hs"></div></div>
+<h3>Сколько занимает точка на самом деле</h3>
+<div id="bars"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Ряд из 2000 целых чисел, показаны первые 200. «Повтор» означает, что точка в точности равна предыдущей. Время, заголовки и общий компрессор не учтены.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Энтропия: сколько битов стоит сюрприз</h2>
+<p>Если следующее значение известно заранее, передавать нечего. Если равновероятны два варианта, хватит одного бита, если восемь — трёх. Чем реже событие, тем больше битов нужно, чтобы о нём сообщить: событие с вероятностью p стоит <code>log2(1/p)</code>. <strong>Энтропия</strong> — это средняя цена по всем событиям с учётом их частоты.</p>
+<p>Пример. Пусть 90% разностей равны нулю, а остальные 10% поровну делят +1 и −1. Ноль стоит 0,15 бита, каждая единица 4,3 бита, среднее около 0,57 бита на точку. Это предел для кодека, который кодирует каждую разность отдельно и знает только частоты. Varint потратит 8 битов, код с однобитным нулём чуть больше одного, а ZSTD поверх varint приблизится к пределу, потому что умеет давать частым байтам короткие коды.</p>
+<h3>Энтропия зависит от того, на что смотришь</h3>
+<p>Ряд 0, 7, 14, 21… состоит из разных чисел, и по частотам значений он непредсказуем. Его разности — сплошные семёрки, их энтропия равна нулю. Данные те же, изменился вопрос. Преобразование (разность, XOR, словарь) полезно ровно настолько, насколько оно собирает числа в узкий пик. Это и видно на гистограммах.</p>
+<p>Осторожно с маленькой выборкой. По 2000 точек нельзя насчитать больше log2(2000) ≈ 11 битов, даже если в числах 50 случайных битов. Энтропия около 11 здесь означает «почти все значения разные», а не «хватит 11 битов».</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Пять опытов с ползунками</h2>
+<dl>
+<dt>Рост 40, остальное ноль</dt><dd>D всегда ноль. Лучший случай для второй разности.</dd>
+<dt>Рост 40, шум ±8</dt><dd>Гистограмма D шире, чем у Δ. Лишнее вычитание складывает шум соседних точек.</dd>
+<dt>Рост 0, шум ±256</dt><dd>Самая узкая гистограмма у исходных значений. Предыдущая точка ничего не говорит о следующей, и разность только портит. Здесь подошла бы упаковка битов с вычетом минимума.</dd>
+<dt>Рост 0, блуждание ±8</dt><dd>Значения уходят далеко, а шаги маленькие. Работает первая разность.</dd>
+<dt>Рост 0, блуждание ±8, повторы 95%</dt><dd>Почти вся цена сидит в редких изменениях. Varint упирается в пол 8 битов, а XOR с однобитным нулём уходит ниже.</dd>
+</dl>
+</div></section>
+
+<section><div class="in">
+<h2>Порядок выбора</h2>
+<div class="soft" style="padding:16px;border-radius:12px;margin-bottom:16px"><ol class="fl">
+<li><strong>1. Описать данные.</strong> Тип, единицы, целые или дробные, сколько разных значений, как идут соседи, бывают ли пропуски.</li>
+<li><strong>2. Убрать предсказуемое.</strong> Почти постоянный шаг: вторая разность. Близкие соседи: первая разность или XOR. Мало разных значений: словарь.</li>
+<li><strong>3. Записать коротко.</strong> Маленькие числа: varint или упаковка битов. Длинные повторы: RLE.</li>
+<li><strong>4. Дожать байты.</strong> LZ4 или ZSTD, если после шага 3 остались повторы.</li>
+<li><strong>5. Измерить на своих данных.</strong> Размер, скорость распаковки, цену чтения одной точки.</li>
+</ol></div>
+<h3>Пример: четыре колонки таблицы спанов</h3>
+<p><code>start_time</code> при сортировке по времени растёт неравномерно: запросы приходят случайно, поэтому берём первую разность, а не вторую. <code>service</code> принимает десяток значений: словарь, и RLE, если колонка стоит в ключе сортировки. <code>trace_id</code> — случайные 128 битов, угадывать нечего. Кодек только потратит процессор, честный ответ — хранить как есть. <code>http_status</code> почти всегда 200: словарь с сериями.</p>
+<h3>LZ4 или ZSTD</h3>
+<p>Оба ищут повторяющиеся куски байтов и заменяют их ссылками назад. ZSTD затем ещё раздаёт частым символам короткие коды, поэтому сжимает плотнее, но распаковывает медленнее. LZ4 выбирают, когда узкое место — процессор, ZSTD — когда диск, сеть или срок хранения. ClickHouse по документации берёт LZ4 для маленьких частей таблицы и ZSTD для больших, то есть для уже слитых и более старых.</p>
+<p>Слои могут и мешать друг другу. Битовый поток Gorilla не выровнен по байтам: одинаковые точки попадают на разные сдвиги, и компрессору трудно найти повтор. Varint рыхлее, зато оставляет повторы целыми байтами. Поэтому VictoriaMetrics сочетает varint с ZSTD, а Prometheus останавливается на битовом потоке.</p>
+<h3>Кодек можно выбирать для каждого блока</h3>
+<p>VictoriaMetrics смотрит на сами числа блока, а не на тип метрики:</p>
+<pre><code>все значения равны?            → одно число
+все разности равны?            → первое число и шаг
+есть заметные убывания?        → первая разность
+иначе                          → вторая разность
+ZSTD сэкономил хотя бы 10%?    → оставить сжатое, иначе без ZSTD</code></pre>
+<p>Последняя строка важна: если данные не сжимаются, система не платит за распаковку при каждом чтении. В блоках меньше 128 байт ZSTD даже не пробуют.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему чужой бенчмарк обещает лишнее</h2>
+<p>Поставь рост 40 без шума, запомни сжатие, потом добавь шум ±256. Алгоритм тот же, а varint для D вырос почти вдвое. Энтропия D поднялась с нуля примерно до 10 битов, то есть и ZSTD на втором этапе теперь почти нечего дожимать, хотя на гладком ряде он убрал бы почти всё. Бенчмарк на гладком синтетическом ряде измеряет гладкость ряда. На шумных данных тот же продукт легко окажется впятеро хуже обещанного, и никто при этом не соврал.</p>
+<p>Поэтому рядом со степенью сжатия нужны ответы: какие данные, какой размер блока, учтены ли время и индексы, сколько стоит распаковка. И одно среднее число прячет разброс: если 90% рядов сжались до 1 байта на точку, а 10% остались по 10, среднее 1,9 не описывает ни тех, ни других, а больше половины места занимают шумные.</p>
+<h3>Как подготовить прогноз для пяти метрик</h3>
+<p>Это задание остаётся тебе, готовой классификации здесь нет. Для каждой метрики запиши до запуска:</p>
+<ul>
+<li>целые или дробные значения и сколько в них настоящих значащих цифр;</li>
+<li>как часто точка равна предыдущей;</li>
+<li>постоянен ли шаг, есть ли направление, бывают ли скачки и сбросы;</li>
+<li>где ждёшь узкий пик: в значениях, Δ, D или XOR;</li>
+<li>ожидаемый размер точки, хотя бы порядок: меньше бита, около байта, почти все 8 байт;</li>
+<li>какой результат покажет, что прогноз неверен.</li>
+</ul>
+<p>Можно накрутить похожий ряд ползунками, но сначала запиши число. Ошибочный прогноз полезнее угаданного задним числом: он показывает, какое свойство данных ты не заметил.</p>
+<p class="sm">Источники: VictoriaMetrics v1.159.0, <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.159.0/lib/encoding/encoding.go">encoding.go</a> (marshalInt64Array, isGauge); ClickHouse, <a href="https://clickhouse.com/docs/reference/statements/create/table/codec">кодеки колонок</a> и <a href="https://clickhouse.com/docs/data-compression/compression-in-clickhouse">сжатие</a>. XOR на странице считается по схеме <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a> Prometheus v3.17.0.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Колонка <code>offset</code> хранит позицию сообщения в Kafka, Int64. В таблице перемешаны строки 200 партиций, сортировка по времени. Коллега включил вторую разность, потому что «offset всегда растёт на 1», и размер почти не уменьшился. Где ошибка в прогнозе и что поменять?</p>
+<details><summary>Показать ответ</summary><p>Рост на 1 верен внутри партиции, а кодек видит соседние строки таблицы. Соседи пришли из разных партиций, и разность между ними — это разница их позиций, большое и случайное число. Вторая разность только добавила разброс. Нужно изменить порядок: поставить <code>partition</code> в ключ сортировки перед временем. Тогда рядом окажутся сообщения одной партиции, Δ станет равна 1, а D нулю. Сама колонка <code>partition</code> заодно превратится в 200 длинных серий. Цена: запрос по узкому интервалу времени без партиции теперь читает больше мест.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c);
+// Биты float64 как BigInt и обратно в строку.
+const dv=new DataView(new ArrayBuffer(8)),fb=x=>{dv.setFloat64(0,x);return dv.getBigUint64(0)},b64=n=>n.toString(2).padStart(64,'0');
+// Одна точка по схеме xorWrite из Prometheus. w: текущее окно {l,t} или null.
+function xorCode(a,b,w){
+  const s=b64(fb(a)^fb(b)),l0=s.indexOf('1');
+  if(l0<0)return{s,kind:0,head:'0',body:'',w,bits:1};
+  const l=Math.min(31,l0),t=63-s.lastIndexOf('1');
+  if(w&&l>=w.l&&t>=w.t){const body=s.slice(w.l,64-w.t);return{s,kind:1,head:'10',body,w,l,t,bits:2+body.length}}
+  const body=s.slice(l,64-t);
+  return{s,kind:2,head:'11',lead:l.toString(2).padStart(5,'0'),len:(body.length%64).toString(2).padStart(6,'0'),body,w:{l,t},l,t,bits:13+body.length};
+}
+let st={tr:40,no:3,re:0,wa:0},A;
+const M=2000;
+function series(){
+  let q=17;const r=()=>(q=(q*48271)%2147483647)/2147483647,sz=v=>v?2**v:0,sym=a=>Math.round((r()*2-1)*a);
+  const no=sz(st.no),wa=sz(st.wa),o=[];let w=0;
+  for(let i=0;i<M;i++){const a=sym(no),b=sym(wa),c=r();w+=b;const v=1e6+i*st.tr+w+a;o.push(i&&c<st.re/100?o[i-1]:v)}
+  return o}
+const diff=a=>a.slice(1).map((x,i)=>x-a[i]);
+const H=a=>{const m=new Map;a.forEach(x=>m.set(x,(m.get(x)||0)+1));let h=0;for(const c of m.values())h-=c/a.length*Math.log2(c/a.length);return Math.max(0,h)};
+const vb=a=>{let s=0;for(const x of a){let z=x<0?-2*x-1:2*x,k=1;while(z>127){z=Math.floor(z/128);k++}s+=k*8}return s/a.length};
+function hist(a){const B=31;let lo=Math.min(...a),hi=Math.max(...a);const m=(lo+hi)/2,h=Math.max(hi-lo,B)/2;lo=m-h;const c=Array(B).fill(0);a.forEach(x=>c[Math.min(B-1,Math.floor((x-lo)/(2*h)*B))]++);const t=Math.max(...c);return`<div class="hg">${c.map(x=>`<i style="height:${x/t*100}%"></i>`).join('')}</div>`}
+function chart(){const s=$('ch'),w=s.clientWidth,h=170,a=A.slice(0,200),lo=Math.min(...a),hi=Math.max(...a),d=hi-lo||1;
+  s.innerHTML=`<path d="${a.map((v,i)=>(i?'L':'M')+(i/199*(w-4)+2).toFixed(1)+' '+(h-8-(v-lo)/d*(h-16)).toFixed(1)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2"/>`}
+function draw(){
+  A=series();const d=diff(A),D=diff(d);
+  $('trn').textContent=st.tr;$('non').textContent=st.no?'±'+num(2**st.no,0):'нет';$('ren').textContent=st.re+'%';$('wan').textContent=st.wa?'±'+num(2**st.wa,0):'нет';
+  const T=[['Значения',A],['Δ, первая разность',d],['D, вторая разность',D]].map(([t,a])=>({t,a,h:H(a)}));
+  $('hs').innerHTML=T.map(x=>`<div><h3>${x.t}</h3>${hist(x.a)}<b>${num(x.h)}</b> бит энтропии<br><span class="sm">от ${num(Math.min(...x.a),0)} до ${num(Math.max(...x.a),0)}</span></div>`).join('');
+  let w=null,xs=0;for(let i=1;i<M;i++){const c=xorCode(A[i-1],A[i],w);w=c.w;xs+=c.bits}
+  const mn=Math.min(...A),rg=Math.max(...A)-mn,B=[['Без сжатия',64],['Минимум и упаковка битов',rg?Math.floor(Math.log2(rg))+1:0],['Δ, zigzag varint',vb(d)],['D, zigzag varint',vb(D)],['XOR, как в Prometheus',xs/(M-1)]];
+  $('bars').innerHTML=B.map(([t,x])=>`<div class="bar"><span>${t}</span><u><i style="width:${x/64*100}%"></i></u><b>${num(x)} бит</b></div>`).join('');
+  const best=T.reduce((a,x)=>x.h<a.h-.05?x:a),c=B.slice(1).reduce((a,x)=>x[1]<a[1]?x:a);
+  $('msg').textContent=`Меньше всего сюрпризов здесь: «${best.t}», энтропия ${num(best.h)}. Самая короткая запись из четырёх: «${c[0]}», битов на точку: ${num(c[1])}.`;
+  chart();
+}
+for(const i of['tr','no','re','wa'])$(i).oninput=e=>{st[i]=+e.target.value;draw()};
+draw();const ro=new ResizeObserver(chart);ro.observe($('ch'));
+keep(()=>st,d=>{st=d;for(const i in st)$(i).value=st[i];draw()});
+}</script>
+</body></html>

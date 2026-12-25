@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Произвольный доступ и потоковое чтение</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, почему сжатый ряд нельзя читать с середины и зачем его режут на блоки. Читатель меняет размер блока и длину запроса и видит, сколько точек распаковано зря и сколько места уходит на заголовки. Жёлто-зелёная страница со шкалой ряда. Streaming decode, random access, seek granularity, chunks, granules.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#dbe84f,#343a08);--acc:light-dark(#5a6200,#dbe84f)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 24px;margin:14px 0}
+.figs b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}.figs span{font-size:14px;color:var(--mut)}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:4px 14px;align-items:center;margin:8px 0;font-size:15px}
+.bar u{display:block;height:20px;background:var(--soft);border-radius:4px;overflow:hidden;text-decoration:none}.bar i{display:block;height:100%;background:var(--acc)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar u{grid-column:1/-1;grid-row:2}}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+.tr{position:relative;height:54px;background:var(--soft);border-radius:6px;overflow:hidden;margin:6px 0 4px}
+.tr i{position:absolute;top:0;bottom:0;min-width:3px}.tr .bl{background:light-dark(#b9c632,#6c7710)}.tr .q{background:var(--ink)}.tr .w{background:var(--bad)}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin:0 0 14px}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.st{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px}@media(max-width:700px){.st{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.st i{font:14px/38px ui-monospace,Menlo,Consolas,monospace;font-style:normal;text-align:center;background:var(--soft);border-radius:4px;color:var(--mut)}
+.st .d{background:light-dark(#e6efb0,#454d10);color:var(--ink)}.st .c{background:var(--ink);color:var(--bg)}.st .b{border-left:4px solid var(--acc)}
+.tw{display:grid;grid-template-columns:5.5em minmax(0,1fr) minmax(0,1fr);gap:8px 18px;align-items:center;font-size:15px;max-width:860px}.tw u{display:block;height:16px;background:var(--soft);border-radius:4px;overflow:hidden}.tw u i{display:block;height:100%;background:var(--acc)}
+</style></head><body>
+<header><div class="in">
+<h1>Чтобы прочитать одну точку, распакуй всё до неё</h1>
+<p>В массиве из 8-байтовых чисел точка номер 5000 лежит по адресу 5000 × 8. В сжатом потоке точки занимают то 2 бита, то 60, и адрес неизвестен. Приходится идти от начала. Поэтому ряд режут на блоки: в начало каждого можно прыгнуть сразу. Поменяй размер блока и длину запроса.</p>
+<div class="two"><div><label for="b">Точек в блоке: <b id="bn"></b></label><input type="range" id="b" min="3" max="13" value="10"></div>
+<div><label for="l">Запрос просит точек подряд: <b id="ln"></b></label><input type="range" id="l" min="0" max="13" value="0"></div></div>
+<label for="p">Где начинается запрос: <b id="pn"></b></label><input type="range" id="p" min="0" max="8191" value="5000">
+<div class="panel" style="margin-top:12px">
+<span class="sm">Весь ряд, 8192 точки</span><div class="tr" id="t1"></div>
+<span class="sm" id="t2l"></span><div class="tr" id="t2"></div>
+<div class="key"><span><i style="background:light-dark(#b9c632,#6c7710)"></i>затронутые блоки</span><span><i style="background:var(--bad)"></i>распаковано зря</span><span><i style="background:var(--ink)"></i>нужно запросу</span></div>
+</div>
+<div class="figs" id="figs"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Модель, а не измерение: точка внутри блока занимает 11 битов (среднее из статьи Gorilla), каждый блок добавляет 32 байта на первую точку без сжатия и запись в индексе.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Откуда берётся зависимость от предыдущих</h2>
+<p>У последовательного чтения две независимые причины, и обе уже встречались в прошлых уроках.</p>
+<div class="two"><div><h3 style="margin-top:0">Неизвестно, где начинается точка</h3><p>Длина кода зависит от значения. Пока не прочитан префикс точки 7, неясно, где начинается точка 8. Так устроены varint, битовые коды Gorilla и участки RLE.</p></div>
+<div><h3 style="margin-top:0">Неизвестно, от чего считать</h3><p>Даже если адрес дан, в нём лежит не значение, а отличие от предыдущего. D без прошлых t и Δ бесполезна, XOR без прошлого значения и окна тоже.</p></div></div>
+<p>Поэтому состояние декодера — это часть данных. Проиграй чтение точки 13 в блоках по 8 и посмотри, что несёт с собой читатель.</p>
+<div class="panel" style="padding-inline:0"><div class="st" id="st"></div><p id="sm" class="msg" aria-live="polite"></p><div class="btn"><button id="nx" class="p">Следующий шаг</button><button id="rs">Сначала</button></div></div>
+<p>Исключение — упаковка битов с постоянной шириной: и адрес вычисляется, и значение самостоятельное. Но стоит сложить её с разностями, и вторая причина возвращается.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Блок покупает прыжок за место</h2>
+<p>В начале блока первая точка пишется целиком, состояние начинается заново. Где лежит каждый блок и какое время он покрывает, хранит маленький индекс. Поиск точки превращается в два шага: найти блок по времени, распаковать его до нужного места.</p>
+<p>Маленький блок сокращает лишнюю работу, но первая точка и запись индекса повторяются чаще. Большой блок размазывает эти расходы, зато одиночное чтение дорожает. По той же модели:</p>
+<div class="tw" id="tw"></div>
+<p style="margin-top:14px">Место перестаёт заметно уменьшаться уже после нескольких сотен точек, а цена прыжка растёт без остановки. То же увидели авторы Gorilla: блоки длиннее двух часов почти не улучшали сжатие.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как выбрали размер настоящие системы</h2>
+<dl>
+<dt>Prometheus: около 120 точек в чанке</dt><dd>Метод <code>Seek</code> итератора внутри чанка — это цикл, который вызывает <code>Next</code>, пока время меньше искомого. Прыжок есть только между чанками. При опросе раз в 15 секунд чанк покрывает полчаса.</dd>
+<dt>VictoriaMetrics: до 8192 точек в блоке</dt><dd>Крупный блок даёт ZSTD больше материала для сжатия. Метки времени и значения лежат отдельно, их распаковывают целыми массивами.</dd>
+<dt>ClickHouse: гранулы по 8192 строки</dt><dd>Гранула — наименьшая порция строк, которую читает движок. Индекс хранит ключ начала гранулы, а не каждой строки.</dd>
+</dl>
+<h3>Для графиков потоковое чтение и есть нужное</h3>
+<p>Поставь длину запроса 4096. Доля лишнего резко падает, и чем короче блок, тем ближе она к нулю. Запрос <code>rate()</code> за шесть часов всё равно проходит точки по порядку, и произвольный доступ ему не нужен. Последовательное чтение ещё и удобно процессору: следующая кэш-линия загружается заранее.</p>
+<p>Больно другому запросу: одна последняя точка у ста тысяч рядов. На каждый ряд приходится блок, и почти всё распакованное выбрасывается. Поэтому свежие значения держат в памяти отдельно или кэшируют.</p>
+<h3>Общий компрессор добавляет свой блок</h3>
+<p>LZ4 и ZSTD ссылаются назад на уже распакованные байты, поэтому сжатый ими кусок тоже читают с начала. Если поверх упаковки битов лежит ZSTD, мгновенный доступ по номеру пропадает, пока кусок не распакован. Границу прыжка задаёт самый крупный слой.</p>
+<h3>Блок ограничивает и повреждение</h3>
+<p>Один перевёрнутый бит в потоке сбивает все следующие точки: неверна база, а иногда и длина кода. Дальше начала следующего блока ошибка не пройдёт. Но декодер может и не заметить её, просто выдав правдоподобные числа. Поэтому на блок считают контрольную сумму, и маленький блок теряет меньше данных.</p>
+<p class="sm">Источники: Prometheus v3.17.0, <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a> (Seek) и <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/head.go">head.go</a> (DefaultSamplesPerChunk); VictoriaMetrics v1.159.0, <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.159.0/lib/storage/block.go">block.go</a>; <a href="https://www.vldb.org/pvldb/vol8/p1816-teller.pdf">статья Gorilla</a>, рисунок 6. Число 8192 для ClickHouse — значение <code>index_granularity</code> по умолчанию.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Команда увеличила блок со 128 до 8192 точек. Диска стало уходить меньше, а графики за сутки ускорились. Но страница «текущее состояние 50 000 подов», которая берёт последнюю точку каждого ряда, стала заметно медленнее. Объясни оба эффекта и предложи, что поменять, не возвращая маленькие блоки.</p>
+<details><summary>Показать ответ</summary><p>Суточный график читает точки подряд, поэтому лишней распаковки почти нет, а заголовков и прыжков стало меньше. Последняя точка лежит в конце блока, и ради неё распаковывается всё до неё: до 8191 точки вместо 127 на каждый из 50 000 рядов. Можно хранить последнее значение ряда отдельно, в памяти или в заголовке блока. Второй путь: оставить большой блок для сжатия, но внутри него через каждые N точек сохранять состояние декодера, чтобы начинать оттуда. Это снова обмен места на прыжок, только точнее настроенный.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=1)=>x.toLocaleString('ru',{maximumFractionDigits:d});
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c);
+const N=8192;let st={b:10,l:0,p:5000,k:0};
+const per=B=>11/8+32/B;
+function draw(){
+  const B=2**st.b,L=Math.min(2**st.l,N-st.p),s=st.p,e=s+L,b0=Math.floor(s/B),b1=Math.floor((e-1)/B),from=b0*B,pc=x=>x/N*100;
+  $('bn').textContent=num(B,0);$('ln').textContent=num(L,0);$('pn').textContent='точка '+num(s,0);
+  $('t1').innerHTML=`<i class="bl" style="left:${pc(from)}%;width:${pc((b1-b0+1)*B)}%"></i><i class="w" style="left:${pc(from)}%;width:${pc(s-from)}%"></i><i class="q" style="left:${pc(s)}%;width:${pc(L)}%"></i>`;
+  const W=(b1-b0+1)*B,q=x=>x/W*100;
+  $('t2l').textContent=b1>b0?`Крупно: затронутые блоки (${num(b1-b0+1,0)})`:'Крупно: один затронутый блок';
+  $('t2').innerHTML=`<i class="bl" style="left:0;width:100%"></i>${s>from?`<i class="w" style="left:0;width:${q(s-from)}%"></i>`:''}<i class="q" style="left:${Math.min(q(s-from),99.2)}%;width:${q(L)}%"></i>`;
+  const dec=e-from,ex=dec-L;
+  $('figs').innerHTML=`<div><b>${num(dec,0)}</b><span>точек распаковано</span></div><div><b>${num(ex/dec*100,1)}%</b><span>из них зря</span></div><div><b>${num(per(B),2)} Б</b><span>на точку вместе с заголовками</span></div><div><b>${num(16/per(B))}×</b><span>сжатие относительно 16 байт</span></div>`;
+  $('msg').textContent=ex===0?'Запрос начался точно на границе блока, лишней работы нет.':ex/dec>.5?`Чтобы отдать ${pl(L,'точку','точки','точек')}, пришлось распаковать лишних: ${num(ex,0)}.`:'Лишнее осталось только в начале первого блока. Чем длиннее запрос, тем меньше значит размер блока.';
+}
+$('tw').innerHTML='<b>Точек</b><b>Байт на точку</b><b>Лишних точек в среднем</b>'+[16,128,1024,8192].map(B=>`<span>${num(B,0)}</span><span>${num(per(B),2)}<u><i style="width:${per(B)/per(16)*100}%"></i></u></span><span>${num((B-1)/2,0)}<u><i style="width:${(B-1)/8191*100}%"></i></u></span>`).join('');
+const V=[20,20,21,23,23,22,24,25,25,27,26,26,28,29,29,31],SH=['Нужна точка 13. Индекс говорит, что она во втором блоке, он начинается с точки 8. Первый блок не трогаем.'];
+function step(){
+  $('st').innerHTML=V.map((v,i)=>{const seen=st.k&&i>=8&&i<8+st.k;return`<i class="${i%8?'':'b '}${seen?i===7+st.k?'c':'d':''}">${seen?v:i%8?(v-V[i-1]>0?'+':'')+(v-V[i-1]):v}</i>`}).join('');
+  const i=7+st.k;
+  $('sm').textContent=!st.k?SH[0]:st.k===1?'Точка 8 записана целиком: 25. Это всё состояние, которое нужно дальше.':`Точка ${i}: к ${V[i-1]} прибавили ${V[i]-V[i-1]}, получили ${V[i]}. `+(i===13?'Готово: распаковано 6 точек ради одной. Без блоков было бы 14.':'Ещё не дошли, но пропустить нельзя.');
+  $('nx').disabled=st.k>=6;$('rs').disabled=!st.k;
+}
+for(const i of['b','l','p'])$(i).oninput=e=>{st[i]=+e.target.value;draw()};
+$('nx').onclick=()=>{st.k++;step()};$('rs').onclick=()=>{st.k=0;step()};
+draw();step();
+keep(()=>st,d=>{st=d;for(const i of['b','l','p'])$(i).value=st[i];draw();step()});
+}</script>
+</body></html>
