@@ -72,8 +72,8 @@ flowchart LR
 
 ```bash
 # Validate and render Mermaid diagram from stack definition
-go run ./04_observability_stack_architecture_failure/architecture-inspector \
-  -input ./04_observability_stack_architecture_failure/lab/stack.yaml
+go run ./labs/04_observability_stack_architecture_failure/architecture-inspector \
+  -input ./labs/04_observability_stack_architecture_failure/lab/stack.yaml
 ```
 
 ### Schema Contract:
@@ -93,7 +93,7 @@ go run ./04_observability_stack_architecture_failure/architecture-inspector \
 
 ### 1. Launching the Stack
 ```bash
-cd 04_observability_stack_architecture_failure/lab
+cd labs/04_observability_stack_architecture_failure/lab
 docker compose up -d --build
 ```
 

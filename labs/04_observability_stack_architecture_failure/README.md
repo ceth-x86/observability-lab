@@ -16,7 +16,7 @@ An observability system is itself a distributed system with stateful and statele
 ### 2. Architecture Inspector CLI (`architecture-inspector/main.go`)
 A deterministic validation and rendering tool that parses stack topology definitions (`stack.yaml`) and generates clean Mermaid sequence and flow diagrams:
 ```bash
-go run ./04_observability_stack_architecture_failure/architecture-inspector -input 04_observability_stack_architecture_failure/lab/stack.yaml
+go run ./labs/04_observability_stack_architecture_failure/architecture-inspector -input labs/04_observability_stack_architecture_failure/lab/stack.yaml
 ```
 
 ### 3. Dual-Path Telemetry Pipeline: Scrape vs Push
@@ -79,9 +79,9 @@ flowchart LR
 make test-week04
 
 # Generate architecture Mermaid diagram
-go run ./04_observability_stack_architecture_failure/architecture-inspector \
-  -input ./04_observability_stack_architecture_failure/lab/stack.yaml
+go run ./labs/04_observability_stack_architecture_failure/architecture-inspector \
+  -input ./labs/04_observability_stack_architecture_failure/lab/stack.yaml
 
 # Run Docker Compose stack (requires Docker)
-cd 04_observability_stack_architecture_failure/lab && docker compose up -d
+cd labs/04_observability_stack_architecture_failure/lab && docker compose up -d
 ```

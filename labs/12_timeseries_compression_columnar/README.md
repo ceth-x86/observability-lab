@@ -63,7 +63,7 @@ For `CodecPairTSValue` (ID 10), the payload stores `[4-byte tsPayloadLen LE][DoD
 
 ## Commands
 
-Run from `12_timeseries_compression_columnar/` (or via root `Makefile` targets):
+Run from `labs/12_timeseries_compression_columnar/` (or via root `Makefile` targets):
 
 ```bash
 # Unit tests, edge cases, and corruption tests with race detector

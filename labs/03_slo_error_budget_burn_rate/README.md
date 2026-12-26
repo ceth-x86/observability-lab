@@ -90,7 +90,7 @@ make test-week03
 make lab-week03
 
 # Evaluate SLO from a CSV file using the standalone CLI
-go run ./03_slo_error_budget_burn_rate/slo-calculator -input samples.csv \
+go run ./labs/03_slo_error_budget_burn_rate/slo-calculator -input samples.csv \
   -start 2026-09-08T10:00:00Z -end 2026-09-08T11:00:00Z \
   -step 1m -objective 0.99 -allowed-lateness 90s \
   -missing exclude -late include

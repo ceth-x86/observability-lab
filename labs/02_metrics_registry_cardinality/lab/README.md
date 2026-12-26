@@ -36,8 +36,8 @@ The benchmark distinguishes active registry memory from ephemeral scrape overhea
 From the repository root or the week directory:
 
 ```bash
-go run ./02_metrics_registry_cardinality/lab
-go test -run '^$' -bench BenchmarkRegistryCardinality -benchmem ./02_metrics_registry_cardinality/registry
+go run ./labs/02_metrics_registry_cardinality/lab
+go test -run '^$' -bench BenchmarkRegistryCardinality -benchmem ./labs/02_metrics_registry_cardinality/registry
 ```
 
 Allocation counts depend on the Go runtime version and machine architecture. Focus on relative growth between scenarios rather than treating single numbers as absolute limits.

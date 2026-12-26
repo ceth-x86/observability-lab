@@ -107,7 +107,7 @@ A query containing a broad regex matcher (e.g. `{env="prod", status=~"2..", tena
 The cardinality analyzer processes series streams, estimates per-dimension unique values via HLL, discovers heavy hitters via Count-Min Sketch, and computes the Index Cost Model:
 
 ```bash
-go run ./11_inverted_index_postings_sketches/cmd/cardinality-tool -series 500000 -top 5
+go run ./labs/11_inverted_index_postings_sketches/cmd/cardinality-tool -series 500000 -top 5
 ```
 
 ### Sample Output:

@@ -4,86 +4,86 @@ all: test
 
 ## test: Run unit tests across all active modules (weeks 1-4, 11-12)
 test:
-	go test -v ./01_telemetry_model_signals/... \
-	           ./02_metrics_registry_cardinality/... \
-	           ./03_slo_error_budget_burn_rate/... \
-	           ./04_observability_stack_architecture_failure/... \
-	           ./11_inverted_index_postings_sketches/... \
-	           ./12_timeseries_compression_columnar/...
+	go test -v ./labs/01_telemetry_model_signals/... \
+	           ./labs/02_metrics_registry_cardinality/... \
+	           ./labs/03_slo_error_budget_burn_rate/... \
+	           ./labs/04_observability_stack_architecture_failure/... \
+	           ./labs/11_inverted_index_postings_sketches/... \
+	           ./labs/12_timeseries_compression_columnar/...
 
 ## test-week01: Run tests for week 01 (telemetry model)
 test-week01:
-	go test -v ./01_telemetry_model_signals/...
+	go test -v ./labs/01_telemetry_model_signals/...
 
 ## test-week02: Run tests for week 02 (metric registry)
 test-week02:
-	go test -v ./02_metrics_registry_cardinality/...
+	go test -v ./labs/02_metrics_registry_cardinality/...
 
 ## test-week03: Run tests for week 03 (SLO calculator)
 test-week03:
-	go test -v ./03_slo_error_budget_burn_rate/...
+	go test -v ./labs/03_slo_error_budget_burn_rate/...
 
 ## test-week04: Run tests for week 04 (stack architecture & inspector)
 test-week04:
-	go test -v ./04_observability_stack_architecture_failure/...
+	go test -v ./labs/04_observability_stack_architecture_failure/...
 
 ## test-week11: Run tests for week 11 (inverted index, postings & sketches)
 test-week11:
-	go test -v ./11_inverted_index_postings_sketches/...
+	go test -v ./labs/11_inverted_index_postings_sketches/...
 
 ## test-week12: Run tests with race detector for week 12 (compression & columnar encodings)
 test-week12:
-	go test -race -v ./12_timeseries_compression_columnar/...
+	go test -race -v ./labs/12_timeseries_compression_columnar/...
 
 ## lab-week01: Run lab simulation for week 01
 lab-week01:
-	go run ./01_telemetry_model_signals/lab
+	go run ./labs/01_telemetry_model_signals/lab
 
 ## lab-week02: Run cardinality benchmark lab for week 02
 lab-week02:
-	go run ./02_metrics_registry_cardinality/lab
+	go run ./labs/02_metrics_registry_cardinality/lab
 
 ## lab-week03: Run tail-latency & SLO alerting lab for week 03
 lab-week03:
-	go run ./03_slo_error_budget_burn_rate/lab
+	go run ./labs/03_slo_error_budget_burn_rate/lab
 
 ## lab-week11: Run 10M-series index benchmark and failure drill for week 11
 lab-week11:
-	go run ./11_inverted_index_postings_sketches/lab
+	go run ./labs/11_inverted_index_postings_sketches/lab
 
 ## lab-week12: Run 5-dataset compression & seek-granularity benchmark report for week 12
 lab-week12:
-	go run ./12_timeseries_compression_columnar/cmd/benchreport
+	go run ./labs/12_timeseries_compression_columnar/cmd/benchreport
 
 ## failure-week12: Run vendor-benchmark trap failure scenario for week 12
 failure-week12:
-	go run ./12_timeseries_compression_columnar/cmd/benchreport --failure-scenario
+	go run ./labs/12_timeseries_compression_columnar/cmd/benchreport --failure-scenario
 
 ## diagram-week04: Render Mermaid architecture diagram for week 04
 diagram-week04:
-	go run ./04_observability_stack_architecture_failure/architecture-inspector \
-	       -input ./04_observability_stack_architecture_failure/lab/stack.yaml
+	go run ./labs/04_observability_stack_architecture_failure/architecture-inspector \
+	       -input ./labs/04_observability_stack_architecture_failure/lab/stack.yaml
 
 ## cardinality-tool: Run standalone cardinality & index cost analyzer CLI
 cardinality-tool:
-	go run ./11_inverted_index_postings_sketches/cmd/cardinality-tool
+	go run ./labs/11_inverted_index_postings_sketches/cmd/cardinality-tool
 
 ## bench-week02: Run memory and cardinality benchmarks for week 02
 bench-week02:
-	go test -run '^$$' -bench BenchmarkRegistryCardinality -benchmem ./02_metrics_registry_cardinality/registry
+	go test -run '^$$' -bench BenchmarkRegistryCardinality -benchmem ./labs/02_metrics_registry_cardinality/registry
 
 ## bench-week11: Run benchmarks for Bloom filter and HyperLogLog
 bench-week11:
-	go test -bench . -benchmem ./11_inverted_index_postings_sketches/probabilistic
+	go test -bench . -benchmem ./labs/11_inverted_index_postings_sketches/probabilistic
 
 ## bench-week12: Run codec and seek-granularity benchmarks for week 12
 bench-week12:
-	go test -run '^$$' -bench . -benchmem ./12_timeseries_compression_columnar/...
+	go test -run '^$$' -bench . -benchmem ./labs/12_timeseries_compression_columnar/...
 
 ## fuzz-week12: Run short fuzzing passes for week 12 block and raw codec decoders
 fuzz-week12:
-	go test -fuzz=FuzzParseAndStreamBlock -fuzztime=5s ./12_timeseries_compression_columnar/tscompress
-	go test -fuzz=FuzzDecodeRawCodecs -fuzztime=5s ./12_timeseries_compression_columnar/tscompress
+	go test -fuzz=FuzzParseAndStreamBlock -fuzztime=5s ./labs/12_timeseries_compression_columnar/tscompress
+	go test -fuzz=FuzzDecodeRawCodecs -fuzztime=5s ./labs/12_timeseries_compression_columnar/tscompress
 
 ## help: Show available make targets
 help:

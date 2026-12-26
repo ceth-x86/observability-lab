@@ -78,8 +78,8 @@ From the repository root or the week directory:
 
 ```bash
 # Run comparison lab
-go run ./03_slo_error_budget_burn_rate/lab
+go run ./labs/03_slo_error_budget_burn_rate/lab
 
 # Run all test suites
-go test -v ./03_slo_error_budget_burn_rate/...
+go test -v ./labs/03_slo_error_budget_burn_rate/...
 ```
