@@ -13,11 +13,16 @@ import (
 // bucket takes. The tests in this file pin the bits themselves and the errors of the decoder.
 
 // dodPayload builds the expected payload by hand, without BitWriter: the first timestamp and the
-// first delta as 8 big-endian bytes each, then bits, a string of 0s and 1s where spaces are
-// ignored. The last byte is padded with zeros.
+// first delta as 8 big-endian bytes each, then bits (see appendBits).
 func dodPayload(first, delta int64, bits string) []byte {
 	out := binary.BigEndian.AppendUint64(nil, uint64(first))
 	out = binary.BigEndian.AppendUint64(out, uint64(delta))
+	return appendBits(out, bits)
+}
+
+// appendBits appends bits to whole bytes. bits is a string of 0s and 1s where spaces are ignored.
+// The last byte is padded with zeros.
+func appendBits(out []byte, bits string) []byte {
 	for i, c := range strings.ReplaceAll(bits, " ", "") {
 		if i%8 == 0 {
 			out = append(out, 0)
