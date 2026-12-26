@@ -3,8 +3,8 @@ name: observability-lab04
 x-app: &app
   image: observability-lab04-service:1
   build:
-    context: ../..
-    dockerfile: 04_observability_stack_architecture_failure/lab/Dockerfile
+    context: ../../..
+    dockerfile: labs/04_observability_stack_architecture_failure/lab/Dockerfile
   cpus: 0.25
   mem_limit: 128m
   pids_limit: 64

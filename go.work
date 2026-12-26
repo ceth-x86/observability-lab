@@ -1,10 +1,10 @@
 go 1.27.3
 
 use (
-	./01_telemetry_model_signals
-	./02_metrics_registry_cardinality
-	./03_slo_error_budget_burn_rate
-	./04_observability_stack_architecture_failure
-	./11_inverted_index_postings_sketches
-	./12_timeseries_compression_columnar
+	./labs/01_telemetry_model_signals
+	./labs/02_metrics_registry_cardinality
+	./labs/03_slo_error_budget_burn_rate
+	./labs/04_observability_stack_architecture_failure
+	./labs/11_inverted_index_postings_sketches
+	./labs/12_timeseries_compression_columnar
 )

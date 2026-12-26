@@ -90,8 +90,8 @@ Observability engineering requires choosing the lowest-cost, sufficient signal s
 
 ```bash
 # Run unit tests verifying constructor invariants and immutability
-go test -v ./01_telemetry_model_signals/...
+go test -v ./labs/01_telemetry_model_signals/...
 
 # Execute end-to-end signal emission simulation
-go run ./01_telemetry_model_signals/lab
+go run ./labs/01_telemetry_model_signals/lab
 ```
