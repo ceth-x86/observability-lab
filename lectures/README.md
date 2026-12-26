@@ -22,6 +22,7 @@ Best read in order.
 - [delta-of-delta-go.html](html/delta-of-delta-go.html): how to read `dod.go`: the encoder and decoder line by line, the `switch` branches, decoder state, and corruption checks.
 - [writebit.html](html/writebit.html): how `writeBit()` from Prometheus TSDB appends a single bit to a byte stream.
 - [xor-float-encoding.html](html/xor-float-encoding.html): how XOR compresses `float64` values and why decimal fractions get in its way.
+- [gorilla-xor-go.html](html/gorilla-xor-go.html): how to read `xor.go`: the encoder and decoder line by line, when the bit window is reused, the shifts that mirror each other, and corruption checks.
 - [rle-dictionary-bitpacking.html](html/rle-dictionary-bitpacking.html): dictionaries, runs, and bit packing, and how row order affects them.
 - [column-locality-nulls.html](html/column-locality-nulls.html): columnar layout, cache lines, and three ways to store NULL.
 - [random-access-vs-streaming.html](html/random-access-vs-streaming.html): why a compressed series is read from the start of a block and how block size is chosen.
