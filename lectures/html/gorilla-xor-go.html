@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Gorilla XOR: читаем xor.go</title>
+<meta name="claude:search" content="Интерактивный урок на русском о Go-реализации Gorilla XOR для float64. Читатель по шагам проходит кодер и декодер с подсветкой строк файла xor.go, видит переменные, биты и окно, двигает края изменившегося куска и смотрит, какая ветка сработает, портит поток и наблюдает ответ декодера. Страница с лентой битов на сиреневом фоне. Leading and trailing zeros, meaningful bits window, streaming decoder, Go code walkthrough.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--f:light-dark(#e3b0ff,#361048);--acc:light-dark(#74209c,#e4b4ff)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121110);--ink:light-dark(#161412,#f3efe9);--mut:light-dark(#5b5550,#b5ada4);--soft:light-dark(#f4f1ec,#211e1b);--line:light-dark(#cfc8bf,#4a443e);--bad:light-dark(#b3201f,#ff9188);--good:light-dark(#0a6b3d,#7fdca6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--f);--line:light-dark(#0003,#fff4);--mut:light-dark(#2b2622,#d8d0c7);--soft:light-dark(#ffffff8c,#0006)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre,.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{font-size:1em;overflow-wrap:normal}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btn{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+input[type=text],input[type=number]{font:16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;width:100%;padding:0 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.panel{background:var(--bg);border-radius:10px;padding:clamp(12px,2vw,20px);margin:0 0 14px}
+.msg{min-height:3.2em;margin:12px 0 0}.sm{font-size:14px;color:var(--mut)}
+dl{margin:0 0 16px;max-width:820px}dt{font-weight:700;margin-top:10px}dd{margin:0 0 6px;max-width:68ch}
+.ask{border:3px solid var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:var(--acc)}
+button{font-size:16px}.msg{margin-bottom:14px}td:first-child{white-space:nowrap}
+.cap{font-weight:700;margin:0 0 6px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:14px}.ctl .btn{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--mut)}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.x{color:var(--bad);font-weight:700}.ok{color:var(--good);font-weight:700}
+@media(max-width:600px){table{font-size:13px}th,td{padding-right:8px}.hx{font-size:13px;grid-template-columns:6.5em minmax(0,1fr)}}
+
+.code{font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+.code div{display:grid;grid-template-columns:2.6em minmax(0,1fr);padding:1px 8px 1px 0;border-radius:4px;color:var(--mut)}
+.code span{text-align:right;padding-right:1em;opacity:.75;user-select:none}
+.code .on{background:var(--acc);color:var(--bg);font-weight:600}.code .on span{opacity:1}
+.vars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:10px 18px;margin:0 0 16px}
+.vars div{border-top:2px solid var(--line);padding-top:6px;font:700 20px/1.3 ui-monospace,Menlo,Consolas,monospace}
+.vars span{display:block;font:14px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}.vars .ch{border-color:var(--acc);color:var(--acc)}
+.tape{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end}
+.g{font:13px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}.g p{display:flex;margin:0 0 3px}
+.g i{font:15px/26px ui-monospace,Menlo,Consolas,monospace;width:18px;text-align:center;border:1px solid var(--line);margin-right:-1px;color:var(--ink);background:var(--bg)}
+.g .w{width:auto;padding:0 9px}.g .pf{background:var(--soft);font-weight:700}
+.g.no i{color:transparent;border-style:dashed}.g.now i{background:var(--acc);border-color:var(--acc);color:var(--bg)}.g.now{color:var(--acc);font-weight:700}
+.steps{display:grid;gap:6px;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:14px 0 0}.steps b{color:var(--acc)}.steps div{overflow-wrap:anywhere}
+.map{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}@media(min-width:760px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.node{border:2px solid var(--ink);border-radius:8px;padding:10px 14px;background:var(--bg)}.node code{font-weight:700}.node p{margin:2px 0 0;font-size:15px;line-height:1.45}
+.arr{padding:4px 0 4px 18px;font-size:14px;color:var(--mut)}
+label{font-weight:600;font-size:15px}
+@media(max-width:420px){.g i{width:16px}}
+@media(max-width:600px){.code{font-size:13px}}
+.code b{font-weight:inherit;overflow-wrap:anywhere}.kv{display:grid;grid-template-columns:8em minmax(0,1fr);gap:0 10px}.k{color:var(--mut)}#msg{min-height:6.4em}#ws{margin:0}
+.r16{display:grid;grid-template-columns:3.6em repeat(16,minmax(0,22px));font:14px/24px ui-monospace,Menlo,Consolas,monospace;margin-bottom:3px}.r16 em{grid-column:2/-1;color:var(--mut);font-style:normal}
+.r16 i,.b64 i{font-style:normal;text-align:center;border:1px solid var(--line);margin-right:-1px}
+.r16 .o,.b64 .o{background:var(--ink);color:var(--bg)}.r16 .w{box-shadow:inset 0 -5px var(--acc)}.r16 .w.o{background:var(--acc)}
+.b64{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));font:14px/26px ui-monospace,Menlo,Consolas,monospace;row-gap:4px;max-width:560px}
+.b64 .w{background:light-dark(#efd3ff,#4b1d62)}.b64 .w.o{background:var(--acc)}
+.g u{display:flex;text-decoration:none;margin-left:6px}
+</style></head><body>
+<header><div class="in">
+<h1>Как читать xor.go: число превращается в биты и обратно</h1>
+<p>Кодер и декодер помнят одно и то же: биты прошлого значения и границы прошлого окна. Пройди код по шагам и следи, какая строка меняет эту память и какие биты при этом пишутся или читаются.</p>
+<div class="btn"><button id="mE">Кодер</button><button id="mD">Декодер</button></div>
+<div class="two">
+<div class="panel"><div class="code" id="code"></div></div>
+<div class="panel"><div class="vars" id="vars"></div><div id="hx"></div><div class="tape" id="tape"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="btn"><button id="bk">Назад</button><button id="fw" class="p">Вперёд</button><button id="rs">Сначала</button></div></div>
+</div>
+<p class="sm">Значения: 12, 12, 24, 15, 14. Номера строк настоящие. Обработка <code>err</code>, статистика и проверки на испорченные данные пропущены, о них ниже.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Карта файла</h2>
+<p>В файле 255 строк, но решение в нём одно: какой из трёх записей обойтись. Кодер принимает его на строках 46–84, декодер узнаёт о нём из первых одного или двух битов.</p>
+<div class="map">
+<div><p class="cap">Запись</p>
+<div class="node"><code>EncodeGorillaXOR</code><p>Весь кодер в одной функции: первое значение целиком, остальные в цикле.</p></div>
+<div class="arr">↓ пишет биты через</div>
+<div class="node"><code>bitstream.BitWriter</code><p><code>WriteBit</code> пишет один бит, <code>WriteBits(v, n)</code> пишет младшие n битов числа v.</p></div>
+<div class="arr">↓ попутно считает</div>
+<div class="node"><code>XORStats</code><p>Сколько раз сработала каждая запись. На сжатые данные не влияет.</p></div></div>
+<div><p class="cap">Чтение</p>
+<div class="node"><code>DecodeGorillaXOR</code><p>Обёртка: проверяет размер и собирает все значения в срез.</p></div>
+<div class="arr">↓ в цикле вызывает</div>
+<div class="node"><code>xorDecoder.next</code><p>Выдаёт одно значение за вызов и помнит состояние между вызовами. Его же вызывает <code>FloatIterator</code> из <code>stream.go</code>, которому срез не нужен.</p></div>
+<div class="arr">↓ читает биты через</div>
+<div class="node"><code>bitstream.BitReader</code><p><code>ReadBits(n)</code> возвращает n битов, прижатых к правому краю <code>uint64</code>.</p></div></div>
+</div>
+<p style="margin-top:18px">Запомни «прижатых к правому краю»: писатель берёт биты справа, читатель возвращает их справа. Все сдвиги в файле нужны только для того, чтобы переставить кусок к правому краю и потом вернуть на место.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что код помнит между значениями</h2>
+<dl>
+<dt><code>prevBits</code></dt><dd>Биты прошлого значения как <code>uint64</code>. <code>math.Float64bits</code> ничего не вычисляет, а только разрешает смотреть на те же 64 бита как на целое число. Поэтому <code>-0.0</code> и любой <code>NaN</code> вернутся точно такими же, хотя сравнение <code>NaN == NaN</code> даёт <code>false</code>.</dd>
+<dt><code>prevLeading</code> и <code>prevTrailing</code></dt><dd>Окно: сколько битов пропустить слева и сколько справа. Ширина не хранится, её каждый раз считают как <code>64 - prevLeading - prevTrailing</code>.</dd>
+</dl>
+<h3>Когда память меняется</h3>
+<div class="panel"><table><thead><tr><th>Запись</th><th>prevBits</th><th>Окно</th></tr></thead><tbody>
+<tr><td>0</td><td>тот же</td><td>то же</td></tr><tr><td>10</td><td>новый</td><td>то же</td></tr><tr><td>11</td><td>новый</td><td>новое</td></tr></tbody></table></div>
+<p>В первой строке <code>continue</code> перепрыгивает через <code>prevBits = curBits</code>, и это безопасно: при нулевом XOR биты и так равны.</p>
+<p>Вторая строка важнее. Кусок мог оказаться уже окна, и кодер знает его точные края, но не запоминает их. Декодер этих краёв не видел: в записи <code>10</code> их нет. Если бы кодер сузил окно только у себя, следующий кусок он записал бы короче, чем декодер собирается прочитать, и весь остаток потока разъехался бы.</p>
+<h3>Зачем noPrevWindow</h3>
+<p>До первой записи <code>11</code> окна не существует. Ноль для этого не годится: окно <code>0 / 0</code> настоящее, это все 64 бита. Начни кодер с него, и любой XOR «помещался» бы внутрь. Новое окно не открылось бы никогда, а каждое изменение стоило бы 66 битов. Значение <code>0xFF</code> (255) с настоящим числом нулей не спутать.</p>
+<p>По той же причине есть <code>newXORDecoder</code>: пустая структура <code>xorDecoder{}</code> получила бы <code>prevLeading = 0</code> и молча приняла бы запись <code>10</code> без окна.</p>
+<p>В кодере проверка <code>prevLeading != noPrevWindow</code>, строго говоря, лишняя: <code>leading</code> не больше 31, и условие <code>leading &gt;= 255</code> ложно само. Она написана для читателя.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Развилка на строке 60: помещается ли кусок</h2>
+<p>Условие <code>leading &gt;= prevLeading &amp;&amp; trailing &gt;= prevTrailing</code> читается так: слева нулей не меньше, чем пропускает окно, и справа тоже. Значит, все единицы лежат внутри. Подвигай края изменившегося куска и посмотри, когда условие ломается.</p>
+<div class="btn" id="wp"></div>
+<div class="two">
+<div><label for="wl">Нулей слева в XOR: <span id="wln"></span></label><input id="wl" type="range" min="0" max="63">
+<label for="wt">Нулей справа в XOR: <span id="wtn"></span></label><input id="wt" type="range" min="0" max="63">
+<p class="msg" id="wm" aria-live="polite"></p></div>
+<div><div class="b64" id="wb"></div><p class="sm" style="margin:8px 0 0">64 бита XOR, старший слева. Цветная полоса — биты, которые попадут в запись.</p></div>
+</div>
+<div class="panel" style="background:var(--soft)"><div class="steps" id="ws" style="margin:0"></div></div>
+
+<h3>Два сдвига, которые отменяют друг друга</h3>
+<p><code>xor &gt;&gt; prevTrailing</code> выбрасывает нули справа и прижимает окно к правому краю. <code>WriteBits(…, sigBits)</code> берёт оттуда <code>sigBits</code> битов, а левее остались только нули. Декодер получает то же число и сдвигает обратно: <code>meaningful &lt;&lt; prevTrailing</code>. Условие на строке 60 и гарантирует, что оба отброшенных края были нулевыми.</p>
+<p>В записи <code>10</code> сдвиг идёт на <code>prevTrailing</code>, а в записи <code>11</code> на собственный <code>trailing</code>. Декодеру такое различие не нужно: в ветке <code>11</code> он сначала кладёт новые границы в <code>prevLeading</code> и <code>prevTrailing</code>, а дальше строки 214–220 общие для обеих веток.</p>
+<pre><code>meaningful, err := d.br.ReadBits(sigBits)     // кусок у правого края
+d.prevBits ^= meaningful &lt;&lt; d.prevTrailing    // вернуть на место и перевернуть эти биты
+d.curVal = math.Float64frombits(d.prevBits)   // те же биты снова как float64</code></pre>
+<p>Кодер считал <code>xor = cur ^ prev</code>, поэтому <code>prev ^ xor</code> даёт <code>cur</code>. Оператор <code>^=</code> сразу превращает прошлое значение в текущее, и отдельной строки «запомнить» в декодере нет.</p>
+
+<h3>Почему leading обрезают до 31</h3>
+<p>На число нулей слева отведено 5 битов, больше 31 туда не записать. Нулей может быть до 63, и тогда лишние уходят в сам кусок: он станет шире, но останется верным. Выбери «40 нулей слева», чтобы это увидеть.</p>
+<p>Без обрезки <code>WriteBits(40, 5)</code> молча взял бы младшие пять битов числа 40, то есть <code>01000</code>, это 8. Декодер поставил бы единицу в разряд 55 вместо 23 и вернул бы другое число без всякой ошибки.</p>
+<p>Правые нули обрезать не надо, они в поток не попадают. Декодер вычисляет их сам: <code>64 - leading - sigBits</code>.</p>
+
+<h3>Почему пишут sigBits-1</h3>
+<p>Ширина бывает от 1 до 64, это 64 варианта, ровно столько вмещают 6 битов. Но сами 6 битов хранят числа от 0 до 63. Нулевой ширины не бывает, потому что нулевой XOR ушёл в запись <code>0</code>. Поэтому весь диапазон сдвигают на единицу, а декодер её прибавляет.</p>
+<p>Prometheus решает то же иначе: пишет ширину как есть, 64 превращается в 0, а при чтении 0 означает 64. Размер одинаковый, биты разные, и читать один формат декодером другого нельзя.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>next(): в каком порядке читать</h2>
+<p>Функция длинная из-за проверок ошибок. Без них остаётся пять вопросов подряд:</p>
+<ol>
+<li>Была ошибка? Тогда сразу <code>false</code>. Первая ошибка остаётся в <code>d.err</code> навсегда, до <code>reset()</code>.</li>
+<li>Всё уже выдано (<code>pos &gt;= count</code>)? Тогда <code>false</code>, и это обычный конец.</li>
+<li>Это первое значение? Читаем 64 бита.</li>
+<li>Первый бит 0? Повторяем прошлое значение.</li>
+<li>Второй бит 0 или 1? Берём старое окно или читаем новое, затем кусок.</li>
+</ol>
+<p><code>next()</code> возвращает только <code>bool</code>, поэтому <code>false</code> означает и конец, и поломку. Различает их <code>d.err</code>. <code>DecodeGorillaXOR</code> проверяет его сам и при ошибке выбрасывает всё разжатое. А у <code>FloatIterator</code> вызывающий код к этому моменту уже получил часть значений, так что вызвать <code>Err()</code> после цикла должен он.</p>
+<p>Блок с <code>CheckZeroPadding</code> повторяется трижды, потому что последнее значение может прийти любым из трёх путей: первым, повтором или изменением. Четвёртая такая проверка, под <code>pos &gt;= count</code>, нужна для <code>count = 0</code>.</p>
+
+<h2 style="margin-top:36px">Что декодер замечает, а что нет</h2>
+<p>Те же пять значений занимают 102 бита, в срезе это 13 байт и два нулевых бита в конце. Испорти поток и посмотри, что вернёт каждый вызов.</p>
+<div class="btn" id="dm"></div>
+<div class="panel"><table><thead><tr><th>Вызов</th><th>next()</th><th>curVal</th><th>Осталось битов</th></tr></thead><tbody id="dt"></tbody></table></div>
+<p class="msg" id="dx" aria-live="polite"></p>
+<p>Я по очереди перевернул каждый из 38 битов после первого значения. В 19 случаях декодер вернул ошибку, в остальных 19 спокойно выдал неверные числа. Он ловит только нарушения формы: биты кончились, остались лишние, окна не может быть. Содержимое защищает контрольная сумма CRC32C, которую <code>ParseBlock</code> проверяет до декодирования.</p>
+
+<h3>Три проверки окна</h3>
+<dl>
+<dt><code>prevLeading == noPrevWindow</code></dt><dd>Запись <code>10</code> пришла раньше первой <code>11</code>. Правильный кодер так не делает.</dd>
+<dt><code>leading + sigBits &gt; 64</code></dt><dd>Окно шире числа. Без проверки <code>64 - 31 - 34</code> в <code>uint8</code> дало бы не −1, а 255. Сдвиг на 255 в Go даёт ноль, и декодер молча повторил бы прошлое значение.</dd>
+<dt><code>prevLeading + prevTrailing &gt;= 64</code></dt><dd>Сейчас сработать не может: после предыдущих двух проверок сумма не больше 63. Это страховка на случай будущих правок.</dd>
+</dl>
+<h3>Зачем minBits до make</h3>
+<p><code>DecodeGorillaXOR</code> сразу просит память на <code>count</code> чисел. Испорченный <code>count = 4 294 967 295</code> означал бы 32 ГиБ. Поэтому сначала проверяется, хватит ли байтов хотя бы на самый короткий поток: 64 бита на первое значение и по одному на остальные. Случай <code>count = 0</code> отсеян выше, иначе <code>count-1</code> дал бы огромное беззнаковое число.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как читать XORStats</h2>
+<p><code>ZeroXOR</code>, <code>ReusedWindow</code> и <code>NewWindow</code> считают записи <code>0</code>, <code>10</code> и <code>11</code>. Вместе они дают <code>Samples - 1</code>, потому что первое значение не входит никуда.</p>
+<p><code>WideXOR</code> и <code>FullOrNear64XOR</code> смотрят на <code>sigBits</code>, а это ширина записанного, а не изменившегося. Если окно застряло широким, один изменившийся бит тоже попадёт в <code>WideXOR</code>. Поэтому высокий <code>WideXOR</code> вместе с высоким <code>ReusedWindow</code> может говорить не о шумных данных, а о неудачном старом окне. Крайний случай — окно <code>0 / 0</code>: выйти за его края нельзя, и оно останется до конца ряда.</p>
+<p class="sm">Проверено запуском кода на Go 1.27.5: биты, размеры, ответы декодера и перебор битов. Источники: <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/12_timeseries_compression_columnar/tscompress/xor.go">xor.go</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/12_timeseries_compression_columnar/tscompress/xor_test.go">xor_test.go</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/12_timeseries_compression_columnar/bitstream/bitstream.go">bitstream.go</a>; Prometheus v3.17.0, <a href="https://github.com/prometheus/prometheus/blob/v3.17.0/tsdb/chunkenc/xor.go">xor.go</a>; спецификация Go о <a href="https://go.dev/ref/spec#Arithmetic_operators">сдвигах</a>. Почему XOR вообще сжимает метрики и где перестаёт, разбирает урок <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/xor-float-encoding.html">об XOR для float64</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>В ветке <code>10</code> кто-то написал <code>xor &gt;&gt; trailing</code> вместо <code>xor &gt;&gt; prevTrailing</code>, а ширину оставил прежней. Ряд 12, 12, 24, 15, 14 по-прежнему сжимается и разжимается правильно. Почему ошибка не видна и что получится, если добавить в конец ещё одно число 12?</p>
+<details><summary>Показать ответ</summary><p>В этом ряду запись <code>10</code> встречается один раз, на шаге 15 → 14. Там справа 49 нулей, ровно столько же пропускает окно, и оба сдвига совпадают. На шаге 14 → 12 нулей справа уже 50. Правильный кусок в окне шириной 4 равен <code>0010</code>, а с ошибкой запишется <code>0001</code>. Декодер сдвинет его на 49, перевернёт соседний бит и вернёт 15 вместо 12. Ошибки не будет: форма потока правильная.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const keep=(get,set)=>{const h=window.claude?.hot;h?.snapshot?.(get);h?.ready?.(d=>{if(d&&Object.keys(d).length)try{set(d)}catch{}})};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const pl=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),bit=n=>pl(n,'бит','бита','битов');
+const st={m:0,k:0,p:0,L:8,T:52,w:[8,52],d:0};
+// Строки xor.go с настоящими номерами
+const C=[[
+[35,'prevBits := math.Float64bits(vals[0])'],[36,'bw.WriteBits(prevBits, 64)'],[40,'prevLeading := noPrevWindow'],[41,'prevTrailing := uint8(0)'],
+[43,'for i := 1; i < len(vals); i++ {'],[44,'  curBits := math.Float64bits(vals[i])'],[45,'  xor := curBits ^ prevBits'],[46,'  if xor == 0 {'],[47,'    bw.WriteBit(0)'],[49,'    continue'],
+[52,'  bw.WriteBit(1)'],[53,'  leading := uint8(bits.LeadingZeros64(xor))'],[57,'  trailing := uint8(bits.TrailingZeros64(xor))'],
+[60,'  if prevLeading != noPrevWindow && leading >= prevLeading && trailing >= prevTrailing {'],[62,'    bw.WriteBit(0)'],[63,'    sigBits = 64 - prevLeading - prevTrailing'],[64,'    bw.WriteBits(xor>>prevTrailing, sigBits)'],
+[68,'  } else {'],[70,'    bw.WriteBit(1)'],[71,'    sigBits = 64 - leading - trailing'],[72,'    bw.WriteBits(uint64(leading), 5)'],[75,'    bw.WriteBits(uint64(sigBits-1), 6)'],[78,'    bw.WriteBits(xor>>trailing, sigBits)'],[81,'    prevLeading = leading'],[82,'    prevTrailing = trailing'],
+[92,'  prevBits = curBits'],[96,'return bw.Flush(), stats, nil']],[
+[143,'if d.pos == 0 {'],[144,'  v, err := d.br.ReadBits(64)'],[149,'  d.prevBits = v'],[150,'  d.curVal = math.Float64frombits(v)'],
+[159,'b, err := d.br.ReadBit()'],[164,'if b == 0 {'],[166,'  d.curVal = math.Float64frombits(d.prevBits)'],
+[175,'ctrl, err := d.br.ReadBit()'],[181,'if ctrl == 0 {'],[191,'  sigBits = 64 - d.prevLeading - d.prevTrailing'],[192,'} else {'],[194,'  l, err := d.br.ReadBits(5)'],[199,'  sMinus1, err := d.br.ReadBits(6)'],[205,'  sigBits = uint8(sMinus1) + 1'],[210,'  d.prevLeading = leading'],[211,'  d.prevTrailing = 64 - leading - sigBits'],
+[214,'meaningful, err := d.br.ReadBits(sigBits)'],[219,'d.prevBits ^= meaningful << d.prevTrailing'],[220,'d.curVal = math.Float64frombits(d.prevBits)'],[221,'d.pos++'],[222,'if d.pos == d.count && !d.br.CheckZeroPadding() {'],[226,'return true']]];
+// Лента: подпись, префикс, остальные поля, широкий блок
+const T=[['первое значение','',['12 · 64 бита'],1],['12 → 12','0',[]],['12 → 24','11',['01011','000000','1']],['24 → 15','11',['01011','000011','1011']],['15 → 14','10',['0001']],['дополнение','',['00']]];
+// Старшие 16 битов, остальные 48 у этих чисел нулевые
+const H={12:0x4028,24:0x4038,15:0x402e,14:0x402c},_='–',F='0xFF';
+// Шаг: строки, переменные, блок ленты, сколько готово, [было, стало, окно], текст
+const N=[['i','leading','trailing','sigBits','prevLeading','prevTrailing'],['pos','sigBits','meaningful','prevLeading','prevTrailing','curVal']];
+const E=[
+{l:[35,36,40,41],v:[_,_,_,_,F,0],b:0,n:1,h:[12],t:'Первое значение пишется целиком: сравнивать его не с чем. Окна ещё нет, об этом говорит 0xFF.'},
+{l:[43,44,45,46,47,49],v:[1,_,_,_,F,0],b:1,n:2,h:[12,12],t:'Биты совпали, XOR равен нулю. Пишем один бит 0 и сразу переходим к следующему числу. Окна по-прежнему нет.'},
+{l:[43,44,45,46],v:[2,_,_,_,F,0],b:-1,n:2,h:[12,24],t:'У 12 и 24 отличается один бит. XOR не ноль, поэтому ветка с continue пропущена.'},
+{l:[52,53,57,60],v:[2,11,52,_,F,0],b:-1,n:2,h:[12,24],t:'Пишем 1 и меряем нули: 11 слева и 52 справа. Прошлого окна нет, условие ложно.'},
+{l:[68,70,71,72,75,78],v:[2,11,52,1,F,0],b:2,n:3,h:[12,24,[11,52]],t:'Новое окно: вторая единица, 11 в пяти битах, ширина 1 − 1 = 0 в шести битах и сам кусок из одного бита. Всего 14.'},
+{l:[81,82,92],v:[2,11,52,1,11,52],b:-1,n:3,h:[12,24,[11,52]],t:'Запоминаем границы окна и биты числа 24. С этого момента окно есть.'},
+{l:[43,44,45,46,52,53,57,60],v:[3,11,49,_,11,52],b:-1,n:3,h:[24,15,[11,52]],t:'Слева 11 нулей, это подходит. Справа только 49, а окно пропускает 52: крайние биты в него не попали бы. Условие ложно.'},
+{l:[68,70,71,72,75,78,81,82,92],v:[3,11,49,4,11,49],b:3,n:4,h:[24,15,[11,49]],t:'Открываем окно шириной 4. В шести битах записано 3, затем кусок 1011. Всего 17 битов, и окно теперь 11 / 49.'},
+{l:[43,44,45,46,52,53,57,60],v:[4,14,49,_,11,49],b:-1,n:4,h:[15,14,[11,49]],t:'Изменился один бит. Нулей слева 14, не меньше 11; справа 49, не меньше 49. Кусок помещается.'},
+{l:[62,63,64,92],v:[4,14,49,4,11,49],b:4,n:5,h:[15,14,[11,49]],t:'Старое окно: пишем 0 и все четыре его бита, 0001. Всего 6. Строк 81 и 82 в этой ветке нет: окно осталось 11 / 49, хотя кусок уже.'},
+{l:[96],v:[_,_,_,_,11,49],b:5,n:6,h:[14],t:'Flush дополняет последний байт двумя нулями. Данных 102 бита, в срезе 13 байт. Без сжатия было бы 40.'}];
+const D=[
+{l:[143,144,149,150,221,226],v:[1,_,_,F,0,12],b:0,h:[12],t:'Первый вызов next(). Прочитаны 64 бита, они же результат и они же prevBits.'},
+{l:[159,164,166,221,226],v:[2,_,_,F,0,12],b:1,h:[12,12],t:'Второй вызов. Прочитан 0: значение то же, prevBits не меняется.'},
+{l:[159,175,192,194,199,205,210,211],v:[2,1,_,11,52,12],b:2,h:[12,null,[11,52]],t:'Прочитано 1 и 1, значит, дальше новое окно: 11 нулей слева, ширина 0 + 1 = 1. Правый край вычислен: 64 − 11 − 1 = 52.'},
+{l:[214,219,220,221,226],v:[3,1,'1',11,52,24],b:2,h:[12,24,[11,52]],t:'Кусок 1 сдвинут на 52 влево и встал на своё место. XOR перевернул этот бит, и из 12 получилось 24.'},
+{l:[159,175,192,194,199,205,210,211],v:[3,4,_,11,49,24],b:3,h:[24,null,[11,49]],t:'Снова 11. Ширина 3 + 1 = 4, правый край 64 − 11 − 4 = 49. Старое окно забыто.'},
+{l:[214,219,220,221,226],v:[4,4,'1011',11,49,15],b:3,h:[24,15,[11,49]],t:'Кусок 1011 перевернул три бита из четырёх. Получилось 15.'},
+{l:[159,175,181,191],v:[4,4,_,11,49,15],b:4,h:[15,null,[11,49]],t:'Прочитано 1 и 0: окно прежнее. Границ в потоке нет, ширина посчитана из памяти: 64 − 11 − 49 = 4.'},
+{l:[214,219,220,221,222],v:[5,4,'0001',11,49,14],b:4,h:[15,14,[11,49]],t:'Кусок 0001 перевернул один бит. pos стал равен count, поэтому пора проверить хвост.'},
+{l:[222,226],v:[5,4,'0001',11,49,14],b:5,h:[14],t:'Осталось два бита, оба нулевые. CheckZeroPadding доволен, next() возвращает true. Следующий вызов вернёт false без ошибки.'}];
+const S=[E,D];
+const cells=(s,w)=>[...s].map((c,j)=>`<i class="${c==='1'?'o':''} ${w&&j>=w[0]&&j<64-w[1]?'w':''}">${c}</i>`).join('');
+const b16=x=>x.toString(2).padStart(16,'0');
+function step(){
+ const a=S[st.m],s=a[st.k],p=a[st.k-1],[x,y,w]=s.h;
+ $('mE').setAttribute('aria-pressed',!st.m);$('mD').setAttribute('aria-pressed',!!st.m);
+ $('code').innerHTML=C[st.m].map(([n,c])=>`<div class="${s.l.includes(n)?'on':''}"><span>${n}</span><b style="padding-left:${c.search(/\S/)}ch">${esc(c.trim())}</b></div>`).join('');
+ $('vars').innerHTML=N[st.m].map((n,i)=>`<div class="${s.v[i]!==_&&(!p||p.v[i]!==s.v[i])?'ch':''}"><span>${n}</span>${s.v[i]}</div>`).join('');
+ const row=(n,v,k)=>`<div class="r16"><span>${n}</span>${v==null?'<em>ещё не прочитано</em>':cells(b16(v),k&&w)}</div>`;
+ $('hx').innerHTML=row(y===undefined?'число':'было',H[x])+(y===undefined?'':row('стало',y===null?null:H[y])+row('XOR',y===null?null:H[x]^H[y],1))+'<p class="sm">Старшие 16 битов, остальные 48 здесь нулевые. Подчёркнуто окно.</p>';
+ $('tape').innerHTML=T.map((g,i)=>`<div class="g ${i===s.b?'now':''} ${!st.m&&i>=s.n?'no':''}"><p>${g[3]?`<i class="w">${g[2][0]}</i>`:[...g[1]].map(b=>`<i class="pf">${b}</i>`).join('')+g[2].map((f,j)=>`<u class="${j?'':'z'}">${[...f].map(b=>`<i>${b}</i>`).join('')}</u>`).join('')}</p>${g[0]}</div>`).join('');
+ $('msg').textContent=s.t;$('bk').disabled=!st.k;$('fw').disabled=st.k===a.length-1;
+}
+// Развилка: нули слева, нули справа, прошлое окно
+const P=[['Точно в окне',8,52,[8,52]],['Уже окна',10,53,[8,52]],['Вылез влево',7,52,[8,52]],['Вылез вправо',8,51,[8,52]],['Окна ещё нет',8,52,null],['40 нулей слева',40,23,null],['Окно 0 / 0',0,63,[0,0]]];
+function win(){
+ const L=st.L,T=st.T,w=st.w,l=Math.min(31,L);
+ $('wp').innerHTML=P.map((x,i)=>`<button id="w${i}" data-i="${i}" aria-pressed="${i===st.p}">${x[0]}</button>`).join('');
+ $('wl').value=L;$('wt').value=T;$('wln').textContent=L;$('wtn').textContent=T;
+ const x=[...Array(64)].map((_,j)=>j===L||j===63-T||(j>L&&j<63-T&&j*7%5<2)?'1':'0').join('');
+ const a=w&&l>=w[0],b=w&&T>=w[1],re=a&&b,u=re?w:[l,T],n=64-u[0]-u[1],body=x.slice(u[0],64-u[1]);
+ $('wb').innerHTML=cells(x,u);
+ const y=t=>t?'<span class="ok">да</span>':'<span class="x">нет</span>',f=(k,z)=>k.toString(2).padStart(z,'0');
+ const cut=L>31?` (было ${L}, обрезано)`:'';
+ $('ws').innerHTML=[
+  ['прошлое окно',w?`${w[0]} / ${w[1]}, ширина ${64-w[0]-w[1]}`:'нет (0xFF)'],
+  ...(w?[['слева',`leading ${l}${cut} &gt;= ${w[0]}: ${y(a)}`],['справа',a?`trailing ${T} &gt;= ${w[1]}: ${y(b)}`:'не проверяется, первое условие уже ложно']]:[['leading',l+cut]]),
+  ['запись',re?`<b>10</b> ${body}`:`<b>11</b> ${f(l,5)} ${f(n-1,6)} ${body}`],
+  ['размер',re?`2 + ${n} = ${bit(n+2)}`:`2 + 5 + 6 + ${n} = ${bit(n+13)}`],
+  ['кодер',`xor &gt;&gt; ${u[1]}, взять ${bit(n)}`],['декодер',`прочитать ${bit(n)}, &lt;&lt; ${u[1]}`],
+  ['окно после',re?`${w[0]} / ${w[1]}, не изменилось`:`${l} / ${T}`]].map(r=>`<div class="kv"><span class="k">${r[0]}</span><span>${r[1]}</span></div>`).join('');
+ const own=13+64-l-T;
+ $('wm').textContent=re?(own<n+2?`Помещается, поэтому окно старое. Новое обошлось бы дешевле: ${bit(own)} вместо ${n+2}. Код цены не сравнивает, он спрашивает только «помещается ли».`:own===n+2?'Помещается. Новое окно стоило бы столько же.':`Помещается, поэтому границы не повторяются. Новое окно стоило бы ${bit(own)}.`):!w?(L>31?`Окна нет, открываем новое. В пять битов влезает только 31, поэтому ${pl(L-31,'лишний ноль ушёл','лишних нуля ушли','лишних нулей ушло')} в сам кусок.`:'Сравнивать не с чем, открываем новое окно.'):`Кусок вылез ${a?'вправо':b?'влево':'с обеих сторон'}. Старое окно потеряло бы единицу, поэтому открываем новое.`;
+}
+// Ответы next(), снятые с настоящего декодера: [результат, curVal, осталось битов]
+const A=[[1,12,40],[1,12,39],[1,24,25],[1,15,8]],EOF='io.ErrUnexpectedEOF',CM='ErrCountMismatch';
+const X=[['Без ошибок',[...A,[1,14,2],[0,14,2]],'','Пять значений, потом false при пустом err: обычный конец.'],
+['Обрезан байт',[[1,12,32],[1,12,31],[1,24,17],[1,15,0],[0,15,0]],EOF,'Биты кончились ровно после 15. Уже первый ReadBit пятого вызова возвращает ошибку.'],
+['Запись 11 стала 10',[[1,12,40],[1,12,39],[0,12,37]],'ErrCorruptPayload','Перевёрнут один бит, и декодер видит просьбу взять прошлое окно, которого ещё не было.'],
+['Единица в хвосте',[...A,[0,14,2]],CM,'Хвост нужной длины, но не нулевой. Flush такого не пишет. Число 14 уже посчитано, но next() его не отдаёт.'],
+['count = 4',[...A.slice(0,3),[0,15,8]],CM,'Декодер считает 15 последним, а впереди ещё 8 битов. Flush оставляет не больше семи.'],
+['Бит внутри куска',[[1,12,40],[1,12,39],[1,24,25],[1,14,8],[1,15,2],[0,15,2]],'','Кусок 1011 превратился в 1010. Форма потока не изменилась, поэтому вместо 15 и 14 молча вышло 14 и 15. Ошибка дошла и до следующего числа: оно восстанавливается из предыдущего.',[3,4]],
+['count = 7',[...A,[1,14,2],[1,14,1],[1,14,0],[0,14,0]],'','Каждый ноль из хвоста прочитан как «значение не изменилось». Два лишних числа выдуманы без ошибки. При count = 8 биты уже кончатся.',[5,6]]];
+function dmg(){
+ const x=X[st.d];
+ $('dm').innerHTML=X.map((y,i)=>`<button id="d${i}" data-i="${i}" aria-pressed="${i===st.d}">${y[0]}</button>`).join('');
+ $('dt').innerHTML=x[1].map((r,i)=>`<tr><td>${i+1}</td><td class="${r[0]?'ok':x[2]?'x':''}">${!!r[0]}</td><td>${r[1]}${x[4]?.includes(i)?` <span class="x">${st.d===6?'выдумано':'неверно'}</span>`:''}</td><td>${r[2]}</td></tr>`).join('');
+ $('dx').innerHTML=`<strong>err = <code>${x[2]||'nil'}</code>.</strong> ${x[3]}`;
+}
+const on=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){f(b);$(b.id)?.focus()}});
+on('mE',()=>{st.m=st.k=0;step()});on('mD',()=>{st.m=1;st.k=0;step()});
+$('bk').addEventListener('click',()=>{st.k=Math.max(0,st.k-1);step()});
+$('fw').addEventListener('click',()=>{st.k=Math.min(S[st.m].length-1,st.k+1);step()});
+$('rs').addEventListener('click',()=>{st.k=0;step()});
+on('wp',b=>{st.p=+b.dataset.i;[,st.L,st.T,st.w]=P[st.p];win()});
+$('wl').addEventListener('input',e=>{st.p=-1;st.L=+e.target.value;st.T=Math.min(st.T,63-st.L);win()});
+$('wt').addEventListener('input',e=>{st.p=-1;st.T=+e.target.value;st.L=Math.min(st.L,63-st.T);win()});
+on('dm',b=>{st.d=+b.dataset.i;dmg()});
+const all=()=>{step();win();dmg()};
+st.k=7;all();
+keep(()=>st,d=>{Object.assign(st,d);all()});
+}</script>
+</body></html>
