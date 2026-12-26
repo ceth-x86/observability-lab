@@ -15,7 +15,7 @@ A hands-on engineering laboratory repository for studying systems observability,
 | [11_inverted_index_postings_sketches](11_inverted_index_postings_sketches/README.md) | Inverted Index, Postings & Sketches | Inverted index, leapfrog postings intersection, Bloom filters, HyperLogLog, Count-Min Sketch, and regex expansion OOM. |
 | [12_timeseries_compression_columnar](12_timeseries_compression_columnar/README.md) | Time-Series Compression & Columnar Encodings | Bitstream I/O, Gorilla DoD & XOR, LEB128/ZigZag, RLE, Dictionary encoding, CRC32C block framing, streaming `Seek`, corruption/fuzz tests, and vendor-benchmark trap drill. |
 
-Interactive HTML explanations of course topics (in Russian) live in [`explain/`](explain/README.md).
+Interactive HTML lectures on course topics (in Russian) live in [`lectures/`](lectures/README.md).
 
 ---
 
