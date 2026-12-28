@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Pull и push</title>
+<meta name="claude:search" content="Интерактивный урок на русском о двух способах доставки телеметрии: опрос (pull) и отправка (push). Читатель выбирает отказ и сравнивает, что видит сборщик, а затем останавливает приёмник на несколько минут и смотрит, что потеряют Counter, Gauge и очередь отправителя. Тёмно-зелёные схемы. Scrape, up, Pushgateway, backpressure, remote_write.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.way{border-top:1.5px solid var(--line);padding-top:12px}.way h3{margin-top:0}
+.pipe{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.1fr) minmax(0,1fr);align-items:center;gap:8px;text-align:center;font-weight:600;font-size:15px;margin-bottom:12px}
+.pipe div{border:1.5px solid var(--acc);border-radius:6px;padding:12px 6px}.pipe .x{border:2px dashed var(--cor);color:var(--bad)}
+.pipe span{font-size:14px;color:var(--mut)}.pipe span b{display:block;font-size:26px;line-height:1;color:var(--acc)}.pipe .cut b{color:var(--cor)}@media(max-width:480px){.pipe{font-size:14px;gap:5px}.pipe div{padding:12px 2px}}
+</style></head><body>
+<header><div class="in">
+<h1>Кто начинает разговор, тот и замечает тишину</h1>
+<p>При опросе (pull) сборщик сам приходит к приложению за числами. При отправке (push) приложение само несёт их сборщику. Пока всё работает, разницы почти нет. Выбери, что сломалось, и сравни, что узнает сборщик.</p>
+<div class="btn" data-k="s"><button data-v="ok">Всё работает</button><button data-v="app">Приложение упало</button><button data-v="net">Сеть разорвана</button><button data-v="recv">Сборщик упал</button><button data-v="job">Задача на 8 секунд</button><button data-v="nat">Приложение за NAT</button></div>
+<div class="two" style="margin-top:22px">
+<div class="way"><h3>Pull: сборщик опрашивает</h3><div class="pipe" id="d1"></div><p id="t1"></p></div>
+<div class="way"><h3>Push: приложение отправляет</h3><div class="pipe" id="d2"></div><p id="t2"></p></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Где живёт знание о том, кого ждать</h2>
+<p>Проследим один опрос. У Prometheus есть список целей: адреса pod, которые ему дал Kubernetes. Каждые 15 секунд он открывает соединение с очередной целью и просит <code>/metrics</code>. Приложение отвечает текущими значениями, и всё. Оно не знает, кто его опрашивает, как часто и сколько таких опрашивающих.</p>
+<p>Из этого следует главное свойство. Раз сборщик знает, <em>кого</em> он хотел спросить, неудача сама становится измерением: Prometheus записывает <code>up = 0</code>. Для этого не нужен ни один байт от приложения.</p>
+<p>При отправке список ожидаемых источников никому не нужен, чтобы система работала. Пришли данные — записали, не пришли — ничего не произошло. Тишина может означать падение, обрыв сети, выключенный сервис или спокойную ночь. Чтобы различать, приходится отдельно завести список тех, кого ждём, и регулярный сигнал «я жив» (heartbeat).</p>
+<h3>Обратная сторона</h3>
+<p>Знать адреса и иметь к ним доступ бывает невозможно. Ноутбук за NAT, функция в облаке, задача на восемь секунд: к ним либо не достучаться, либо не успеть. Отправке нужен только один исходящий адрес.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Приёмник пропал на время</h2>
+<p>Теперь сломаем не источник, а другую сторону. Приложение считает запросы (Counter, 50 в секунду) и каждую секунду знает длину очереди (Gauge). При отправке оно посылает по точке в секунду, а во время отказа складывает их в свой буфер.</p>
+<div class="two"><div>
+<label class="ctl"><b>Приёмник недоступен: <span id="ov"></span></b><input type="range" min="0" max="600" step="15" data-r="o"></label>
+<label class="ctl"><b>Буфер отправителя: <span id="bv"></span></b><input type="range" min="0" max="600" step="30" data-r="b"></label>
+</div><div class="bars" id="res"></div></div>
+<p class="msg" id="omsg" aria-live="polite"></p>
+<h3>Почему Counter пережил отказ</h3>
+<p>Сборщик не видел счётчик пять минут, но накопленное значение никуда не делось. Первый же успешный опрос покажет, что за время отказа прибавилось 15 000 запросов. Неизвестно лишь, как они распределились внутри. Это верно, пока приложение не перезапустилось: тогда счёт начнётся с нуля и прирост с последнего опроса пропадёт. Gauge ничего не копит. Всплеск очереди между двумя опросами не увидит никто.</p>
+<h3>Что делать с полным буфером</h3>
+<p>Буфер отправителя конечен, и для полного буфера есть три ответа: выбросить часть точек, писать на диск или остановить того, кто их создаёт. Третий ответ означает, что сломанный мониторинг остановил продажи. Поэтому разумное правило по умолчанию — терять телеметрию, но <strong>считать потери</strong> и показывать этот счётчик.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Кто управляет нагрузкой</h2>
+<dl>
+<dt>Pull ограничивает сам себя</dt><dd>Сборщик выбирает интервал и число одновременных опросов. Перегруженный Prometheus опрашивает реже или пропускает опрос, а приложениям от этого не хуже.</dd>
+<dt>Push нуждается в обратном давлении</dt><dd>Тысяча агентов сама решает, когда слать. Приёмнику нужен способ сказать «помедленнее», например ответ 429, а агенту — способ это понять и подождать.</dd>
+<dt>После отказа приходит волна</dt><dd>Приёмник поднялся, и все агенты разом отдают накопленное. Без случайной паузы между повторами и ограничения скорости он падает снова. При pull волны нет: каждый опрос приносит одно текущее состояние, сколько бы ни длился отказ.</dd>
+<dt>Повтор создаёт дубликаты</dt><dd>Агент отправил пачку, приёмник записал, а ответ потерялся. Агент шлёт ещё раз. Для Gauge дубль безвреден, а накопление по дельтам удвоится, если приёмник не узнаёт повтор.</dd>
+</dl>
+<p>У отправленной точки к тому же три времени: когда событие произошло, когда точка ушла и когда пришла. После отказа они расходятся на минуты, и правило, которое смотрит на «последние 5 минут», этих данных уже не увидит.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Pushgateway: мост с тремя ловушками</h2>
+<p>Для коротких задач у Prometheus есть посредник. Задача отправляет в него итог и завершается, а Prometheus опрашивает посредника. Документация советует его только для итогов задач уровня сервиса, не привязанных к машине, и называет причины:</p>
+<ul>
+<li>один посредник на всех становится общей точкой отказа и узким местом;</li>
+<li><code>up</code> теперь говорит о посреднике, а не о задаче;</li>
+<li>он не забывает присланное. Задача не запускается третий день, а на графике по-прежнему её последнее удачное значение.</li>
+</ul>
+<p>Поэтому задача отправляет не только результат, но и время последнего успеха, а алерт строят на возрасте:</p>
+<pre><code># резервная копия не удавалась дольше 26 часов
+time() - backup_last_success_timestamp_seconds &gt; 26 * 3600</code></pre>
+<h2 style="margin-top:36px">Выбирают для границы, а не для платформы</h2>
+<p>Спор «pull или push» обычно ведут о системе целиком, а в ней несколько границ, и на каждой свой ответ:</p>
+<pre><code>приложение   ──push OTLP──▶  Collector           трассы: событий много, хранить у себя негде
+Prometheus   ──pull──▶       приложение          метрики: состояние всегда под рукой
+Prometheus   ──push──▶       VictoriaMetrics     remote_write через границу сети</code></pre>
+<p>Третья строка показательна: Prometheus известен как pull-система, но наружу отправляет. Региональный сервер стоит за файрволом, и центральному хранилищу до него не дотянуться. Зато у отправителя уже есть журнал на диске, который служит буфером.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/practices/pushing/">Prometheus, When to use the Pushgateway</a>, <a href="https://prometheus.io/docs/practices/remote_write">Prometheus, Remote write tuning</a>, <a href="https://opentelemetry.io/docs/specs/otlp/">OTLP, повторы и ограничение скорости</a>. Второй симулятор — модель с постоянной нагрузкой, не замер.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Ночная задача отправляет в Pushgateway <code>backup_errors 0</code> после успеха и <code>backup_errors 1</code> после ошибки. Алерт стоит на <code>backup_errors &gt; 0</code>. Во вторник узел, где работал планировщик задач, выключили. Что покажет алерт в пятницу и чего не хватает?</p>
+<details><summary>Показать ответ</summary><p>Алерт молчит: Pushgateway продолжает отдавать <code>backup_errors 0</code> с ночи на вторник, а <code>up</code> равен 1, потому что сам посредник жив. Нет сигнала, который меняется от бездействия. Нужна метрика времени последнего успеха: её возраст растёт сам, даже если никто ничего не присылает.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const S={
+ ok:[['','→','запрос'],['','→','точки'],'Опрос прошёл, <code>up = 1</code>. Сборщик точно знает, что цель жива.','Точки приходят. Сборщик знает, что источник жив, пока не наступит тишина.','Разницы почти не видно. Она появляется при отказах, поэтому выбирать стоит по ним.'],
+ app:[['x','✕','нет ответа'],['x','','тишина'],'Соединение отклонено, <code>up = 0</code>. Отказ замечен не позже следующего опроса.','Ничего не приходит. Без списка ожидаемых источников и heartbeat это неотличимо от выключенного сервиса.','Pull получил отрицательный ответ, push не получил никакого.'],
+ net:[['','✕','тайм-аут'],['','✕','копится в буфере'],'<code>up = 0</code>, хотя приложение живо. Опрос проверяет весь путь, а не только процесс.','Приложение копит точки и повторит отправку. Сборщик видит тишину.','<code>up = 0</code> означает «я не смог спросить», а не «сервис упал».'],
+ recv:[['','✕','некому спросить'],['','✕','некому принять'],'Приложение ничего не заметило. Counter сохранит общий прирост, подробности пропадут.','Приложение заметило: растёт буфер, копятся повторы. Когда буфер заполнится, придётся терять точки.','Ни одна схема не сообщит о смерти самого сборщика. За ним должен следить кто-то ещё.'],
+ job:[['x','?','не успел'],['','→','итог'],'Опрос раз в 15 секунд. Задача началась и закончилась между двумя опросами, и её не было ни в одном.','Перед выходом задача отправляет итог. Нужно дождаться подтверждения, иначе процесс умрёт раньше отправки.','Короткая жизнь — самый сильный довод в пользу отправки.'],
+ nat:[['','✕','нет адреса'],['','→','исходящее'],'У приложения нет адреса, доступного снаружи. Нужен сборщик внутри той же сети.','Исходящее соединение открывается как обычно.','Обычное решение смешанное: локальный агент опрашивает внутри сети и отправляет наружу.']};
+const pipe=(o,a,b)=>{const recv=st.s==='recv';const [cls,sym,tx]=o;const l=`<div class="${b==='pull'?(recv?'x':''):cls}">${b==='pull'?'Сборщик':'Приложение'}</div>`,r=`<div class="${b==='pull'?cls:(recv?'x':'')}">${b==='pull'?'Приложение':'Сборщик'}</div>`;return l+`<span class="${sym==='→'?'':'cut'}"><b>${sym||'·'}</b>${tx}</span>`+r};
+const st={s:'app',o:300,b:120};
+const dur=s=>s%60?num(s)+' с':num(s/60)+' мин';
+self.lost=(o,b)=>({cnt:0,gauge:o,push:Math.max(0,o-b)});
+ui(st,()=>{
+  const s=S[st.s]||S.ok;$('d1').innerHTML=pipe(s[0],0,'pull');$('d2').innerHTML=pipe(s[1],0,'push');$('t1').innerHTML=s[2];$('t2').innerHTML=s[3];$('msg').innerHTML=s[4];
+  const {o,b}=st,l=lost(o,b),pc=x=>o?x/o*100:0;
+  $('ov').textContent=dur(o);$('bv').textContent=b?`${num(b)} точек, хватит на ${dur(b)}`:'нет';
+  $('res').innerHTML=bar('Pull, Counter: прирост',`известен весь, ${num(o*50)} запросов`,[[100]])+bar('Pull, Gauge: ход очереди',o?`потеряны ${num(o)} секунд`:'полный',[[100-pc(o)],[pc(o),'hot']])+bar('Push: ход обеих метрик',l.push?`потеряно точек: ${num(l.push)}`:'доставлен с опозданием',[[100-pc(l.push)],[pc(l.push),'hot']]);
+  $('omsg').textContent=!o?'Отказа нет. Сдвинь первый ползунок.':l.push?`Буфера хватило на ${dur(b)} из ${dur(o)}. Остальное выброшено, и если отправитель не считает потери, об этом никто не узнает.`:`Буфер пережил отказ. После восстановления придёт пачка из ${num(o)} точек с временем из прошлого.`;
+});
+}</script></body></html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Виртуальная и резидентная память</title>
+<meta name="claude:search" content="Интерактивный урок на русском о виртуальной и резидентной памяти, анонимных и файловых страницах и page faults. Читатель проходит по шагам настоящий замер на Linux 6.18: выделяет 256 MiB, трогает половину, отдаёт обратно, отображает файл, и видит, как меняются VmSize, RSS и счётчики faults. Тёмно-зелёная карта страниц. mmap, copy-on-write, VmRSS, PSS.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.pg{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}.pg i{aspect-ratio:1;border-radius:3px;border:1.5px dashed var(--line)}.pg .v{border:1.5px solid var(--acc)}.pg .a{background:var(--acc);border:0}.pg .f{background:var(--cor);border:0}.pg .c{border:1.5px solid var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Выделить 256 MiB и занять 256 MiB — разные события</h1>
+<p>Программа просит у Linux память, пользуется половиной, отдаёт её, а затем читает файл. Пройди по шагам. Все числа сняты с настоящего процесса на Linux 6.18.</p>
+<div class="btn"><button id="bk">Назад</button><button id="fw" class="p">Дальше</button><button id="rs">Сначала</button></div>
+<h3 id="nm"></h3>
+<div class="two"><div><div class="pg" id="pg"></div>
+<p class="key"><span>одна клетка: 4 MiB</span><span><i style="background:none;border:1.5px solid var(--acc)"></i>есть адрес, нет памяти</span><span><i></i>анонимная страница в RAM</span><span><i class="hot"></i>файловая страница в RAM</span></p></div>
+<div><div class="bars" id="bars"></div><div class="figs"><div><b id="mi"></b><span>minor faults за шаг</span></div><div><b id="ma"></b><span>major faults за шаг</span></div></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Адрес ещё не память</h2>
+<p>Программа никогда не обращается к микросхемам RAM напрямую. Она работает с <strong>виртуальными адресами</strong>, а процессор при каждом обращении переводит их в физические по таблице страниц. Единица перевода — <strong>страница</strong>, обычно 4 KiB.</p>
+<p>Проследим один байт. Программа вызвала <code>mmap</code> и получила адрес. Ядро лишь записало: «этот диапазон принадлежит процессу». В таблице страниц для него пусто. Программа пишет по адресу байт, процессор не находит перевода и передаёт управление ядру. Это и есть <strong>page fault</strong>. Ядро видит, что диапазон законный, берёт свободную страницу, обнуляет её, вписывает в таблицу и возвращает управление. Инструкция записи выполняется ещё раз, теперь успешно. Программа ничего не заметила.</p>
+<p>Отсюда два числа, которые легко спутать:</p>
+<dl>
+<dt>Виртуальный размер</dt><dd><code>VmSize</code>, в top колонка VIRT. Сколько адресов обещано. Процесс базы данных с отображёнными файлами на терабайт покажет терабайт на машине с 16 GiB, и это нормально.</dd>
+<dt>Резидентный размер</dt><dd><code>VmRSS</code>, колонка RES. Сколько страниц процесса сейчас действительно лежит в RAM.</dd>
+</dl>
+<p>Обращение по адресу, который никому не обещан, тоже начинается с page fault. Просто на вопрос «законно ли?» ядро отвечает «нет», и процесс получает <code>SIGSEGV</code>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Minor и major: откуда взялась страница</h2>
+<p><strong>Minor fault</strong> обходится без диска: страница либо создаётся из свободной памяти, либо уже лежит в RAM и её осталось вписать в таблицу. <strong>Major fault</strong> ждёт чтения с диска. Разница во времени — от долей микросекунды до миллисекунд.</p>
+<p>В замере тот же файл прочитан дважды через <code>mmap</code>: сначала после сброса кеша, потом с тёплым.</p>
+<div class="bars" id="cold"></div>
+<h3>Почему major fault всего один</h3>
+<p>С диска прочитано 256 MiB, это 65 536 страниц, а major fault на касаниях один. Ядро заметило последовательное чтение и стало загружать файл <strong>с упреждением</strong>. К моменту, когда программа доходила до следующей страницы, та уже была в памяти, и fault получался minor. А minor вышло 2052 вместо 65 536, потому что за один раз ядро подключает сразу несколько соседних страниц.</p>
+<p>Отсюда правило: число major faults показывает, <em>сколько раз поток останавливался</em> из-за диска, а не сколько прочитано. При случайном доступе к файлу упреждение не помогает, и каждый промах останавливает поток: 5000 случайных касаний холодного файла дали 4797 major faults, по числу разных страниц.</p>
+<p>И ещё одна граница. Если читать тот же файл обычным <code>read()</code>, major faults не появятся, хотя поток точно так же ждёт диск. <code>read()</code> — системный вызов, а не обращение к отсутствующей странице. Нулевой счётчик major faults не доказывает, что диск ни при чём.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Три вида страниц</h2>
+<p>В <code>/proc/&lt;pid&gt;/status</code> RSS разложен на три слагаемых. Важно не название, а ответ на вопрос «что ядро сделает со страницей, когда память понадобится другим».</p>
+<dl>
+<dt>Анонимные, <code>RssAnon</code></dt><dd>Куча и стеки. На диске у них нет оригинала. Выбросить нельзя, можно только переписать в swap. Без swap они остаются в RAM до освобождения или до смерти процесса.</dd>
+<dt>Файловые, <code>RssFile</code></dt><dd>Код программы, библиотеки, отображённые файлы. Чистую страницу можно выбросить мгновенно и при нужде прочитать снова. Изменённую сначала записывают в файл.</dd>
+<dt>Общие, <code>RssShmem</code></dt><dd>Разделяемая память и файлы в <code>tmpfs</code>. Похожи на файлы, но диска за ними нет, поэтому вытеснить их можно только в swap. Забытый большой файл в <code>/dev/shm</code> держит настоящую память.</dd>
+</dl>
+<p>Две программы с одинаковым RSS могут вести себя противоположно. У одной 2 GiB кучи, и под нагрузкой на память ей некуда отступать. У другой 2 GiB отображённых файлов, и ядро заберёт их без спроса. Первая умрёт, вторая замедлится.</p>
+<h3>Страница меняет вид</h3>
+<p>После <code>fork</code> у родителя и потомка общие страницы, помеченные «только чтение». Первый, кто пишет, получает собственную копию. Это <strong>copy-on-write</strong>. Так же ведёт себя запись в файл, отображённый с <code>MAP_PRIVATE</code>: сам файл не меняется, а у процесса появляется анонимная копия страницы.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему RSS не сходится с ожиданиями</h2>
+<ul>
+<li><strong>Сумма RSS больше RAM.</strong> Общая библиотека лежит в памяти один раз, а в RSS входит у каждого процесса, который её использует. Честную долю показывает PSS из <code>/proc/&lt;pid&gt;/smaps_rollup</code>: общая страница делится на число владельцев.</li>
+<li><strong>Память освободили, а RSS стоит.</strong> <code>free()</code> возвращает память аллокатору, а не ядру. Аллокатор придерживает её для следующих запросов. В Go то же делает runtime: после сборки мусора свободные страницы он возвращает ядру постепенно. В замере RSS упал сразу, потому что программа отдала страницы явно, вызовом <code>madvise(MADV_DONTNEED)</code>.</li>
+<li><strong>Файл прочитали, а RSS не вырос.</strong> Последний шаг замера: 256 MiB прошли через <code>read()</code>, RSS остался 13 MiB. Страницы файла осели в кеше ядра, и процессу они не принадлежат. Об этом <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/page-cache-working-set.html">следующий урок</a>.</li>
+<li><strong>Выделение прошло успешно, а потом процесс убили.</strong> По умолчанию Linux обещает больше памяти, чем имеет, рассчитывая, что всё сразу не понадобится. Нехватка обнаружится не в <code>malloc</code>, а при касании страницы, иногда через часы.</li>
+</ul>
+<p class="sm">Источники: <a href="https://docs.kernel.org/admin-guide/mm/concepts.html">Linux, Memory Management Concepts</a>, <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a>, <a href="https://man7.org/linux/man-pages/man2/madvise.2.html">madvise(2)</a>, <a href="https://docs.kernel.org/mm/overcommit-accounting.html">Linux, Overcommit Accounting</a>. Замер: Python 3 на виртуальной машине с Linux 6.18, большие страницы для анонимной области выключены, один прогон. Перед первым чтением файла и перед <code>read()</code> кеш сброшен.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Сервис на старте отображает через <code>mmap</code> индекс на 40 GiB. На узле 32 GiB RAM. VIRT показывает 41 GiB, RSS через час вырос с 200 MiB до 18 GiB, при этом <code>RssAnon</code> держится на 300 MiB. Коллега видит утечку памяти. Согласен ли ты и что изменится, если узлу понадобится память?</p>
+<details><summary>Показать ответ</summary><p>Это не утечка. Растёт почти только <code>RssFile</code>: запросы касаются всё новых частей индекса, и их страницы подключаются к процессу. Собственных данных по-прежнему 300 MiB. Если память понадобится, ядро выбросит чистые страницы индекса, и RSS упадёт сам, без убийства процесса. Цена — повторное чтение: вырастут major faults и задержка тех запросов, чьи страницы вытеснены.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// [название, VmSize, RssAnon, RssFile, minor, major, карта, пояснение]; MiB, замер на Linux 6.18
+const S=[
+['Процесс запустился',36,4,8,0,0,'','Интерпретатор и библиотеки занимают 12 MiB. Файловых страниц больше, чем анонимных: это код.'],
+['mmap: попросили 256 MiB',292,4,8,0,0,'v256','Виртуальный размер вырос на 256 MiB, RSS не изменился. Ядро пообещало адреса и не потратило ни страницы.'],
+['Записали по байту в каждую страницу первой половины',292,132,8,32768,0,'a128','128 MiB / 4 KiB = 32 768. Ровно столько случилось minor faults, по одному на страницу. Вторая половина так и осталась обещанием.'],
+['madvise: «содержимое больше не нужно»',292,4,8,0,0,'v256','Адреса остались, память ушла обратно ядру. Если записать туда снова, начнутся новые faults, и страницы придут обнулёнными.'],
+['munmap: вернули диапазон',36,4,8,0,0,'','Теперь исчезли и адреса. Обращение к ним закончилось бы SIGSEGV.'],
+['mmap файла на 256 MiB',293,5,8,0,0,'v256','Опять только адреса. Файл ещё не читали, кеш ядра пуст. Служебные faults самой программы на этом шаге не показаны.'],
+['Прочитали файл через отображение',293,5,264,2052,1,'f256','RSS вырос на 256 MiB, но весь рост файловый. Эти страницы ядро может забрать обратно, не спрашивая.'],
+['munmap файла',37,5,8,0,0,'c','RSS упал, а страницы файла остались в RAM, в кеше ядра. Повторное отображение займёт 17 мс вместо 122.'],
+['Тот же файл через read()',37,5,8,0,1,'c','Прочитано 256 MiB, RSS прежний. Данные лежат в кеше ядра и копируются кусками по 1 MiB в буфер программы. Единственный major fault дала сама программа: при повторах опыта счётчик оставался нулевым.']];
+const st={i:2};
+const go=ui(st,()=>{
+  const [n,v,a,f,mi,ma,map,t]=S[st.i];
+  $('nm').textContent=`Шаг ${st.i+1} из ${S.length}. ${n}`;$('bk').disabled=!st.i;$('fw').disabled=st.i===S.length-1;
+  const k=map[0],cnt=k==='c'?64:(+map.slice(1)||0)/4;
+  $('pg').innerHTML=Array.from({length:64},(_,j)=>`<i class="${!map?'':j<cnt?k:'v'}"></i>`).join('');
+  $('bars').innerHTML=bar('Обещано адресов, VmSize',v+' MiB',[[v/3,'dim']])+bar('В RAM, VmRSS',(a+f)+' MiB',[[a/3],[f/3,'hot']])+bar('в том числе анонимных',a+' MiB',[[a/3]])+bar('в том числе файловых',f+' MiB',[[f/3,'hot']]);
+  $('mi').textContent=num(mi);$('ma').textContent=ma;$('msg').textContent=t+(k==='c'?' Красным контуром показан файл в кеше ядра: он в памяти, но не в RSS.':'');
+});
+$('bk').onclick=()=>{st.i--;go()};$('fw').onclick=()=>{st.i++;go()};$('rs').onclick=()=>{st.i=0;go()};
+$('cold').innerHTML=bar('Холодный кеш','122 мс, 2052 minor, 1 major',[[100,'hot']])+bar('Тёплый кеш','17 мс, 2052 minor, 0 major',[[17/1.22]]);
+}</script></body></html>

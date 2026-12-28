@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Квота CPU и троттлинг</title>
+<meta name="claude:search" content="Интерактивный урок на русском о квоте CPU в cgroup v2 и троттлинге контейнеров. Читатель меняет число потоков, лимит и работу запроса и видит на диаграмме периодов по 100 мс, где контейнер стоит на паузе, рядом замер на Linux 6.18. Тёмно-зелёная диаграмма. cpu.max, cpu.stat, nr_throttled, throttled_usec, CFS bandwidth, GOMAXPROCS.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.per{display:grid;gap:4px;margin:16px 0 4px}.per>div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.strip{position:relative;height:44px;border-radius:4px;background:var(--soft);overflow:hidden}.strip i{position:absolute;top:0;bottom:0;background:var(--acc)}.strip .hot{background:repeating-linear-gradient(135deg,var(--cor) 0 8px,#d9543f 8px 16px)}.strip u{position:absolute;top:0;bottom:0;border-left:2px dashed #fff;opacity:.6}
+.scale{position:relative;height:22px;font-size:14px;color:var(--mut)}.scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}.scale span:first-child{transform:none}
+</style></head><body>
+<header><div class="in">
+<h1>Контейнер занят на 40%, а запрос стоит на паузе</h1>
+<p>Контейнеру разрешено одно ядро. Раз в полсекунды приходит запрос, которому нужно 200 мс процессорного времени, и приложение делит работу между потоками. Меняй число потоков и смотри, что делает квота.</p>
+<div class="two"><div>
+<label class="ctl"><b>Потоков: <span id="tv"></span></b><input type="range" min="1" max="8" data-r="t"></label>
+<label class="ctl"><b>Лимит: <span id="lv"></span></b><input type="range" min="1" max="8" data-r="l"></label>
+<label class="ctl"><b>Работа одного запроса: <span id="wv"></span></b><input type="range" min="50" max="400" step="10" data-r="w"></label>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="lat"></b><span>длился запрос</span></div><div><b id="free"></b><span>длился бы без лимита</span></div><div><b id="avg"></b><span>средняя загрузка от лимита</span></div><div><b id="thr"></b><span>периодов с паузой</span></div></div></div>
+<div class="per"><div class="strip" id="strip"></div><div class="scale" id="scale"></div></div>
+<p class="key"><span><i></i>потоки работают</span><span><i class="hot"></i>квота кончилась, весь контейнер стоит</span><span>пунктир: начало нового периода</span></p>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Лимит — это не доля ядра, а бюджет на период</h2>
+<p>Запись «лимит одно ядро» звучит так, будто контейнеру выделили одно ядро и посадили его туда. На деле ядро Linux получает два числа и кладёт их в файл <code>cpu.max</code>:</p>
+<pre><code>$ cat cpu.max
+100000 100000        # квота и период в микросекундах</code></pre>
+<p>Читается так: за каждые 100 мс группа процессов может потратить 100 мс процессорного времени. <strong>На скольких ядрах сразу — не сказано.</strong> Проследим запрос с четырьмя потоками на машине с четырьмя свободными ядрами:</p>
+<ol>
+<li>Все четыре потока стартуют одновременно на разных ядрах.</li>
+<li>Каждую миллисекунду часов они вместе тратят 4 мс бюджета.</li>
+<li>Через 25 мс потрачено 100 мс. Бюджет пуст, и ядро снимает с процессора <em>все</em> потоки группы.</li>
+<li>75 мс не происходит ничего: ни работы, ни ответов на другие запросы, ни сборки мусора.</li>
+<li>Начинается новый период, бюджет пополнен. Оставшиеся 100 мс работы занимают ещё 25 мс.</li>
+</ol>
+<p>Итого 125 мс вместо 50. При этом за полсекунды потрачено 200 мс из разрешённых 500, то есть 40%. График средней загрузки прав, просто он смотрит на 15 секунд, а решение принимается каждые 100 мс.</p>
+<h3>Проверка на настоящем ядре</h3>
+<p>Я запустил программу, которая раз в 503 мс делает 200 мс работы, в cgroup с квотой одного ядра. Медиана тридцати запросов:</p>
+<div class="bars" id="real"></div>
+<p>Один поток квота не тронула ни разу: он не может потратить больше 100 мс за 100 мс. Чем сильнее работа распараллелена, тем быстрее сгорает бюджет, и выигрыш от четырёх потоков почти исчезает. Средняя загрузка во всех прогонах одна и та же, 0,40 ядра. Самый медленный запрос при четырёх потоках занял 204 мс: он начался в середине периода и попал на две паузы.</p>
+<p class="sm">Linux 6.18, машина с 4 ядрами, cgroup v1 с <code>cpu.cfs_quota_us=100000</code>. Механизм квоты тот же, что за <code>cpu.max</code> в v2.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что показывает cpu.stat</h2>
+<p>Из средней загрузки паузу не увидеть, но ядро считает её отдельно. Вот счётчики за прогон с четырьмя потоками:</p>
+<pre><code>nr_periods      120        # периодов, в которых группа работала
+nr_throttled     54        # из них бюджет кончился
+throttled_usec  6313516    # сколько времени очереди стояли</code></pre>
+<ul>
+<li><strong>Главное отношение</strong> — <code>nr_throttled / nr_periods</code>. Здесь 45% периодов с паузой при загрузке 40%.</li>
+<li><strong><code>throttled_usec</code> складывается по ядрам.</strong> За 15 секунд прогона набралось 6,3 секунды, то есть около 210 мс на запрос. Но сам запрос ждал около 75 мс. Группа стояла на нескольких ядрах сразу, и каждое добавило свою паузу. Поэтому приравнивать это число к задержке пользователя нельзя.</li>
+<li><strong>Все три поля — счётчики.</strong> Смотрят прирост. Большой <code>nr_throttled</code> может быть памятью о запуске процесса неделю назад.</li>
+</ul>
+<p>В Kubernetes эти поля приходят через cAdvisor:</p>
+<pre><code>rate(container_cpu_cfs_throttled_periods_total[5m])
+/
+rate(container_cpu_cfs_periods_total[5m])</code></pre>
+<h3>Почему это путают с блокировкой в коде</h3>
+<p>Симптомы похожи: процессор не загружен, запросы иногда замирают, профиль чистый. Различие в том, кто стоит. На mutex стоят потоки, которым нужен именно он, а остальные работают. При троттлинге замирает весь контейнер разом, включая проверку здоровья и сборщик мусора. Поэтому сверяют время: растёт ли <code>nr_throttled</code> в те же минуты, что и p99, и меняется ли p99, если поднять лимит, не трогая код.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Откуда берётся лишний параллелизм</h2>
+<p>Runtime многих языков создаёт столько рабочих потоков, сколько видит ядер. На узле с 64 ядрами контейнер с лимитом 2 видел все 64. Стоит начаться сборке мусора, и десятки потоков сжигают бюджет за 3 мс из ста.</p>
+<p>В Go это исправили в версии 1.25: если переменная <code>GOMAXPROCS</code> не задана, runtime читает квоту и берёт меньшее из числа ядер и лимита. Есть две тонкости:</p>
+<ul>
+<li>дробный лимит округляется вверх, и меньше двух он не ставит. При лимите 0,5 ядра будет <code>GOMAXPROCS=2</code>, и паузы останутся возможны;</li>
+<li>учитывается лимит, а не request. Контейнер только с request по-прежнему видит все ядра узла.</li>
+</ul>
+<h3>Чем лечат</h3>
+<dl>
+<dt>Меньше потоков</dt><dd>Число потоков не больше лимита в ядрах. Работа идёт ровно, без рывков. Поставь в симуляторе лимит 4 и четыре потока: пауз нет.</dd>
+<dt>Больше лимит</dt><dd>Если пачка работы неизбежна, лимит нужно подбирать под пачку, а не под среднее.</dd>
+<dt>Запас на всплеск</dt><dd><code>cpu.max.burst</code> разрешает накопить неизрасходованный бюджет прошлых периодов и потратить его сразу. По умолчанию 0. Настройка есть в ядре, но оркестратор может её не предлагать.</dd>
+<dt>Без лимита</dt><dd>Оставить только request. Паузы исчезнут, но пропадёт и защита от соседа, который решит занять весь узел. Об этом выборе <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/kubernetes-cpu-requests-limits.html">следующий урок</a>.</dd>
+</dl>
+<h3>Чего симулятор не показывает</h3>
+<p>Настоящий бюджет раздаётся ядрам процессора порциями, по умолчанию по 5 мс. Ядро, которое взяло порцию и не дотратило, возвращает её не сразу. Поэтому при большом числе ядер пауза может начаться чуть раньше, чем бюджет потрачен полностью. Кроме того, запрос редко начинается точно вместе с периодом, как здесь. Отсюда разброс в замере.</p>
+<p class="sm">Источники: <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu">Linux, cgroup v2, CPU</a>, <a href="https://docs.kernel.org/scheduler/sched-bwc.html">Linux, CFS Bandwidth Control</a>, <a href="https://go.dev/blog/container-aware-gomaxprocs">Go Blog, Container-aware GOMAXPROCS</a>, <a href="https://pkg.go.dev/runtime#GOMAXPROCS">Go, runtime.GOMAXPROCS</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Лимит контейнера 2 ядра, период 100 мс. Каждый запрос — это 240 мс процессорной работы, поровну на 8 потоков, и ядер на узле хватает. Сколько длится запрос, начавшийся вместе с периодом? Что будет, если потоков оставить два?</p>
+<details><summary>Показать ответ</summary><p>Бюджет 200 мс на период. Восемь потоков тратят его за 25 мс и ждут до сотой миллисекунды, потом доделывают оставшиеся 40 мс за 5 мс. Итого 105 мс. Два потока тратят ровно 200 мс за 100 мс, пауз нет, и работа занимает 120 мс. Восемь потоков здесь чуть быстрее для одного запроса, но 75 мс из 105 стоит весь контейнер вместе с остальными запросами. Поэтому сравнивать варианты нужно под настоящей нагрузкой по p99, а не на одном запросе.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const L=[.5,1,1.5,2,3,4,6,8],PER=100;
+// Все потоки тратят общий бюджет; ядер на узле хватает.
+self.quota=(t,lim,work)=>{const q=lim*PER,seg=[];let now=0,left=work,paused=0;
+  while(left>1e-6){const p=Math.floor(now/PER+1e-9)*PER,can=Math.min(left,q,t*PER),run=can/t;seg.push([now,now+run,0]);left-=can;now+=run;
+    if(left>1e-6&&now<p+PER-1e-9){seg.push([now,p+PER,1]);now=p+PER;paused++}}
+  return{seg,wall:now,paused,periods:Math.ceil(now/PER-1e-9)}};
+ui({t:4,l:2,w:200},st=>{
+  const lim=L[st.l-1],r=quota(st.t,lim,st.w),span=Math.max(200,Math.ceil(r.wall/100)*100),avg=st.w/500/lim*100;
+  $('tv').textContent=st.t;$('lv').textContent=num(lim,lim%1?1:0)+(lim%1?' ядра':lim===1?' ядро':lim<5?' ядра':' ядер');$('wv').textContent=st.w+' мс процессора';
+  $('lat').textContent=num(r.wall)+' мс';$('free').textContent=num(st.w/st.t)+' мс';$('lat').className=r.paused?'neg':'pos';
+  $('avg').textContent=num(avg)+'%';$('thr').textContent=r.paused+' из '+r.periods;$('thr').className=r.paused?'neg':'pos';
+  let marks='';for(let p=100;p<span;p+=100)marks+=`<u style="left:${p/span*100}%"></u>`;
+  $('strip').innerHTML=r.seg.map(([a,b,h])=>`<i class="${h?'hot':''}" style="left:${a/span*100}%;width:${(b-a)/span*100}%"></i>`).join('')+marks;
+  const step=span>400?200:100;let s='';for(let p=0;p<span;p+=step)s+=`<span style="left:${p/span*100}%">${p} мс</span>`;$('scale').innerHTML=s;
+  $('msg').textContent=avg>100?'Работы больше, чем разрешает лимит в среднем. Запросы будут копиться, и это уже честная нехватка, а не рывки.':r.paused?`Бюджет ${num(lim*100)} мс сгорает за ${num(lim*100/st.t)} мс, дальше пауза до конца периода. Средняя загрузка всего ${num(avg)}% лимита.`:st.t<=lim?'Потоков не больше, чем ядер в лимите. Потратить бюджет раньше конца периода они не могут.':'Работы так мало, что бюджета хватило.';
+});
+$('real').innerHTML=[['1 поток',200,201],['2 потока',101,148],['4 потока',50,125]].map(([n,a,b])=>bar(n+', без квоты',a+' мс',[[a/2.1]])+bar(n+', квота 1 ядро',b+' мс',[[a/2.1],[(b-a)/2.1,'hot']])).join('');
+}</script></body></html>

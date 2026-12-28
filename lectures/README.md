@@ -32,6 +32,34 @@ Best read in order.
 - [burn-rate-alerts.html](html/burn-rate-alerts.html): where the 14.4 threshold comes from and why an alert needs two windows.
 - [slo-windows-missing-data.html](html/slo-windows-missing-data.html): measurement windows, missing data, and late data.
 
+### Week 4: Monitoring Architecture
+
+Best read in order.
+
+- [checks-state-machines.html](html/checks-state-machines.html): Nagios-style checks, soft and hard states, flapping, and how `for` and `keep_firing_for` decide when to page.
+- [aggregation-archives.html](html/aggregation-archives.html): fixed-size archives, rollups that hide spikes, and why percentages cannot be averaged across clusters.
+- [pull-versus-push.html](html/pull-versus-push.html): who notices silence, what a receiver outage costs each model, and the Pushgateway traps.
+- [metrics-standards-lineage.html](html/metrics-standards-lineage.html): what Prometheus, OpenMetrics, and OpenTelemetry each cover and what is lost in translation.
+- [local-global-monitoring.html](html/local-global-monitoring.html): local autonomy versus a global layer, failure domains, and six questions for judging an architecture.
+
+### Week 5: CPU
+
+Best read in order.
+
+- [cpu-scheduler-states.html](html/cpu-scheduler-states.html): running, runnable, and sleeping threads, context switches, and on-CPU versus off-CPU time.
+- [cpu-saturation-load.html](html/cpu-saturation-load.html): utilization versus saturation, load average, CPU pressure, and steal time.
+- [cpu-throttling.html](html/cpu-throttling.html): how a cgroup quota pauses a container whose average CPU usage is low.
+- [kubernetes-cpu-requests-limits.html](html/kubernetes-cpu-requests-limits.html): how requests become weights, limits become quotas, and who gets the CPU under contention.
+
+### Week 6: Memory
+
+Best read in order.
+
+- [virtual-resident-memory.html](html/virtual-resident-memory.html): virtual versus resident memory, anonymous and file-backed pages, minor and major faults.
+- [page-cache-working-set.html](html/page-cache-working-set.html): why reads slow down while RSS stays flat, working sets, and refaults.
+- [memory-reclaim-psi.html](html/memory-reclaim-psi.html): watermarks, background and direct reclaim, swap, and memory pressure.
+- [cgroup-memory-oom.html](html/cgroup-memory-oom.html): what counts toward a container memory limit, how the OOM killer picks a victim, and what evidence remains.
+
 ### Week 12: Time-Series Compression and Columnar Encodings
 
 Best read in order.

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Лимит памяти cgroup и OOM</title>
+<meta name="claude:search" content="Интерактивный урок на русском о лимите памяти контейнера и OOM killer. Читатель собирает бюджет контейнера из кучи, памяти ядра и файлового кеша и видит, где он замедлится, а где будет убит, затем меняет request и потребление и смотрит, какой pod выберет ядро. Тёмно-зелёные полосы. memory.max, memory.events, oom_score_adj, GOMEMLIMIT, exit code 137.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.stack{display:flex;height:64px;border-radius:6px;overflow:hidden;background:var(--soft);margin:14px 0 6px;position:relative}.stack i{display:grid;place-items:center;font:600 14px/1.15 inherit;font-style:normal;color:#00463c;overflow:hidden;text-align:center}.stack .an{background:var(--lime)}.stack .ke{background:#f3cf7a}.stack .ho{background:#8fc7b9}.stack .co{background:#36645b;color:#fff}.stack .ov{background:var(--cor);color:#2b0600}
+</style></head><body>
+<header><div class="in">
+<h1>Процесс убили, хотя на узле полно свободной памяти</h1>
+<p>У контейнера лимит 1024 MiB. В этот лимит входит не только куча приложения. Собери бюджет и посмотри, где кончается безопасная зона, где начинается замедление и где приходит OOM killer.</p>
+<div class="stack" id="stack"></div>
+<p class="key"><span><i style="background:var(--lime)"></i>куча и стеки</span><span><i style="background:#f3cf7a"></i>память ядра</span><span><i style="background:#8fc7b9"></i>горячий файловый кеш</span><span><i style="background:#36645b"></i>холодный кеш</span></p>
+<div class="two" style="margin-top:14px"><div>
+<label class="ctl"><b>Куча и стеки: <span id="av"></span></b><input type="range" min="100" max="1200" step="20" data-r="a"></label>
+<label class="ctl"><b>Сокеты и другая память ядра: <span id="kv"></span></b><input type="range" min="20" max="300" step="20" data-r="k"></label>
+<label class="ctl"><b>Файлы, которые нужны постоянно: <span id="hv"></span></b><input type="range" min="0" max="800" step="20" data-r="h"></label>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="cur"></b><span>memory.current</span></div><div><b id="ws"></b><span>working set в Kubernetes</span></div><div><b id="hard"></b><span>нельзя вытеснить</span></div><div><b id="res"></b><span>итог</span></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Как заканчивается память группы</h2>
+<p>Контейнер для ядра — это <strong>cgroup</strong>, группа процессов с общим счётом. Файл <code>memory.current</code> показывает, сколько на этот счёт записано, <code>memory.max</code> — предел. Проследим одно выделение у самого края.</p>
+<ol>
+<li>Приложение касается новой страницы. Ядро пытается записать её на счёт группы.</li>
+<li>Счёт превысил бы <code>memory.max</code>. Ядро останавливает этот поток и ищет, что вытеснить <strong>внутри той же группы</strong>. Свободная память узла не помогает.</li>
+<li>Нашлись чистые файловые страницы. Их выбросили, поток продолжил. Счётчик <code>max</code> в <code>memory.events</code> вырос, никто не умер.</li>
+<li>Не нашлось ничего. Тогда вызывается OOM killer: он выбирает процесс группы и посылает ему <code>SIGKILL</code>.</li>
+</ol>
+<p>Отсюда следует, почему <code>memory.current</code> возле лимита — ещё не беда. Кеш растёт, пока есть место, и сервис, который много читает, почти всегда стоит у предела. Важно, сколько из этого <strong>нельзя отдать</strong>. Подвигай только кучу: до некоторого места меняется лишь доля кеша, а потом сервис умирает сразу.</p>
+<h3>Что входит в счёт</h3>
+<dl>
+<dt>Анонимная память</dt><dd>Куча, стеки, всё без файла за спиной. Без swap её не отдать.</dd>
+<dt>Память ядра</dt><dd>Буферы сокетов, таблицы страниц, структуры открытых файлов. Десять тысяч соединений — это заметные мегабайты, которых нет ни в RSS, ни в профиле кучи.</dd>
+<dt>Файловый кеш</dt><dd>Всё, что группа прочитала и записала. Учитывается и <code>mmap</code>: поле <code>file_mapped</code> — часть <code>file</code>, складывать их нельзя.</dd>
+<dt><code>tmpfs</code></dt><dd>Файлы в <code>/dev/shm</code> и в томах <code>emptyDir</code> с <code>medium: Memory</code>. Выглядят как файлы, а ведут себя как куча: вытеснить некуда.</dd>
+</dl>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как выбирают жертву</h2>
+<p>OOM killer не ищет виноватого. Он ищет, чья смерть вернёт больше памяти, с поправкой на заданную важность. Для каждого процесса считается число:</p>
+<pre><code>очки = RSS + swap + таблицы страниц + oom_score_adj × память / 1000</code></pre>
+<p>«Память» здесь — вся доступная: при OOM в группе это её лимит, при OOM узла — память узла. Поправка идёт от −1000 до 1000. Крайнее нижнее значение запрещает убивать процесс. Каждые 100 единиц равносильны десятой части всей памяти.</p>
+<p>Kubernetes выставляет поправку сам, по классу QoS. Вот узел на 16 GiB, где память кончилась у всего узла:</p>
+<label class="ctl"><b>Burstable занимает: <span id="uv"></span></b><input type="range" min="0.5" max="12" step="0.5" data-r="u"></label>
+<label class="ctl"><b>Его request: <span id="rv"></span></b><input type="range" min="0.5" max="12" step="0.5" data-r="r"></label>
+<div class="bars" id="vic"></div>
+<p class="msg" id="vm" aria-live="polite"></p>
+<p>Чем больше request, тем меньше поправка. Смысл простой: кто честно заявил потребность, того трогают позже. Pod, который занял 8 GiB при request 1 GiB, окажется впереди очереди.</p>
+<p>Внутри контейнера может быть несколько процессов. Раньше ядро могло убить только рабочий процесс, а главный продолжал жить в непонятном состоянии. В cgroup v2 есть <code>memory.oom.group</code>: группа умирает целиком. Современный Kubernetes на cgroup v2 включает его по умолчанию.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Какие следы остаются</h2>
+<p>Приложение не успевает ничего записать: <code>SIGKILL</code> нельзя перехватить. Последняя строка лога относится к обычной работе. Свидетельства собирают снаружи.</p>
+<dl>
+<dt>Код выхода 137</dt><dd>Это 128 + 9, то есть «завершён сигналом 9». Его мог послать кто угодно, например kubelet, если процесс не остановился вовремя. Сам по себе код OOM не доказывает.</dd>
+<dt>Причина <code>OOMKilled</code></dt><dd>В статусе контейнера. Надёжнее, но хранится только для последнего завершения.</dd>
+<dt><code>memory.events</code></dt><dd>Счётчики группы. <code>max</code> — сколько раз упирались в предел, <code>oom</code> — сколько раз не удалось освободить, <code>oom_kill</code> — сколько процессов убито <em>любым</em> OOM killer, в том числе общим для узла. Значит, рост <code>oom_kill</code> при неподвижном <code>oom</code> указывает на узел, а не на лимит контейнера.</dd>
+<dt>Журнал ядра</dt><dd>Строка об OOM называет группу, жертву и её память. Там видно, чей был предел.</dd>
+</dl>
+<h3>OOM и eviction — разные механизмы</h3>
+<p>Ядро убивает процесс за миллисекунды, когда выделить уже нечего. Kubelet действует раньше и медленнее: раз в несколько секунд сравнивает свободную память узла с порогом и <strong>выселяет</strong> pod целиком. Если память выросла за секунду, kubelet не успеет, и первым окажется ядро. В статусе это тоже видно: <code>Evicted</code> против <code>OOMKilled</code>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Go и предел контейнера</h2>
+<p>Сборщик мусора Go по умолчанию запускается, когда куча выросла вдвое относительно живых объектов. О лимите контейнера он не знает. Живых объектов 600 MiB, лимит 1024 — и к следующей сборке куча дошла бы до 1200. Процесс убьют, хотя почти половина памяти была мусором.</p>
+<p><code>GOMEMLIMIT</code> сообщает runtime его собственный предел: подойдя к нему, он собирает мусор чаще. Здесь легко ошибиться дважды.</p>
+<ul>
+<li><strong>Поставить равным лимиту контейнера.</strong> Runtime отвечает только за свою память. Буферы сокетов, файлы через <code>mmap</code> и память библиотек на C считаются отдельно. Нужен запас. Доля в 10–20% — отправная точка, а настоящий размер показывает разница между <code>memory.current</code> без кеша и памятью runtime.</li>
+<li><strong>Поставить ниже живых объектов.</strong> Предел мягкий, программа не умрёт. Но сборщик будет работать почти непрерывно и съест процессор, пытаясь освободить то, что ещё нужно.</li>
+</ul>
+<h3>Факт убийства не доказывает утечку</h3>
+<p>Разные причины дают одинаковый конец. Живые объекты после сборки растут от часа к часу — похоже на утечку или на кеш без границы. Живых объектов столько же, но раз в сутки приходит огромный запрос — это всплеск. Куча ровная, растёт память ядра — ищут соединения. Поэтому нужна история составляющих <em>до</em> смерти, а не одно последнее число: анонимная память, кеш и память ядра отдельными линиями.</p>
+<p class="sm">Источники: <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Linux, cgroup v2, Memory</a>, <a href="https://www.man7.org/linux/man-pages/man5/proc_pid_oom_score_adj.5.html">proc_pid_oom_score_adj(5)</a>, <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction">Kubernetes, Node-pressure Eviction</a> (поправки по QoS), <a href="https://go.dev/doc/gc-guide#Memory_limit">Go GC Guide, Memory limit</a>. Симуляторы — модель без swap; предполагается, что холодный кеш заполняет всё свободное место.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Контейнер с лимитом 2 GiB на Go, <code>GOMEMLIMIT=2GiB</code>. Живая куча держится на 900 MiB, но раз в день, когда приходит волна соединений, контейнер перезапускается с кодом 137. В <code>memory.events</code> выросли и <code>oom</code>, и <code>oom_kill</code>. Что произошло и что поменять первым?</p>
+<details><summary>Показать ответ</summary><p>Рост <code>oom</code> говорит, что не удалось уложиться именно в лимит группы. Runtime считал, что может занять все 2 GiB, и при росте мусора не спешил со сборкой. Одновременно волна соединений заняла память ядра под буферы, а она в <code>GOMEMLIMIT</code> не входит. Вместе они превысили предел. Первым делом опускают <code>GOMEMLIMIT</code>, например до 1,6 GiB: живой куче этого хватит, а для сокетов появится место. Затем проверяют по графику памяти ядра, достаточно ли запаса в пик.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const LIM=1024,NODE=16;
+self.budget=(a,k,h)=>{const hard=a+k,room=LIM-hard,hot=Math.max(0,Math.min(h,room)),cold=Math.max(0,room-hot);return{hard,hot,cold,cur:Math.min(LIM,hard+hot+cold),ws:Math.min(LIM,hard+hot),oom:hard>LIM,miss:Math.max(0,h-hot)}};
+self.adj=r=>Math.min(Math.max(2,1000-Math.floor(1000*r/NODE)),999);
+ui({a:500,k:60,h:300,u:8,r:4},st=>{
+  const b=budget(st.a,st.k,st.h),full=Math.max(LIM,b.hard),seg=(c,v,t)=>v>0?`<i class="${c}" style="width:${v/full*100}%">${v/full>.09?t:''}</i>`:'';
+  $('av').textContent=st.a+' MiB';$('kv').textContent=st.k+' MiB';$('hv').textContent=st.h+' MiB';
+  $('stack').innerHTML=b.oom?seg('an',Math.min(st.a,LIM),num(Math.min(st.a,LIM)))+seg('ke',Math.max(0,LIM-st.a),'')+seg('ov',b.hard-LIM,'сверх лимита'):seg('an',st.a,st.a)+seg('ke',st.k,st.k)+seg('ho',b.hot,b.hot)+seg('co',b.cold,b.cold);
+  $('cur').textContent=num(b.cur);$('ws').textContent=num(b.ws);$('hard').textContent=num(b.hard);
+  $('res').textContent=b.oom?'OOM':b.miss?'тормозит':'работает';$('res').className=b.oom||b.miss?'neg':'pos';
+  $('msg').textContent=b.oom?`Невытесняемой памяти ${num(b.hard)} MiB, это больше лимита. Кеша уже нет, отдавать нечего, процесс будет убит.`:b.miss?`До OOM ещё ${num(LIM-b.hard)} MiB, но ${num(b.miss)} MiB нужных файлов не помещаются. Их вытесняют и читают снова: растут refault и pressure, хотя никто не умер.`:`memory.current у самого лимита, и это нормально: ${num(b.cold)} MiB холодного кеша отдадут по первому требованию.`;
+  const {u,r}=st,A=adj(r),L=[['Guaranteed, 3 GiB',3,-997],[`Burstable, ${num(u,u%1?1:0)} GiB`,u,A],['BestEffort, 0,2 GiB',.2,1000]].map(([n,m,a])=>({n,m,a,p:Math.max(0,m+a*NODE/1000)})),win=L.reduce((x,y)=>y.p>x.p?y:x);
+  $('uv').textContent=num(u,u%1?1:0)+' GiB';$('rv').textContent=num(r,r%1?1:0)+' GiB';
+  $('vic').innerHTML=L.map(x=>bar(x.n+(x===win?' — жертва':''),`поправка ${num(x.a)}, очки ${num(x.p,1)} GiB`,[[x.p/28*100,x===win?'hot':'']])).join('');
+  $('vm').textContent=win===L[1]?`Burstable занимает много, а заявил ${num(r,r%1?1:0)} GiB, поэтому ядро выберет его, а не крошечный BestEffort.`:'Первым погибнет BestEffort, хотя его смерть почти ничего не вернёт. Затем ядру придётся выбирать снова.';
+});
+}</script></body></html>

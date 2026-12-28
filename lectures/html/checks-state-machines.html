@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Проверки и автоматы состояний</title>
+<meta name="claude:search" content="Интерактивный урок на русском о проверках в стиле Nagios и автоматах состояний алерта. Читатель меняет результаты 24 минутных проверок и видит, как SOFT и HARD состояния Nagios и pending и firing в Prometheus по-разному решают, когда звать дежурного. Тёмно-зелёная сетка минут. max_check_attempts, flapping, for, keep_firing_for.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.cells{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px}
+.cells>*{height:34px;min-height:0;padding:0;border:0;border-radius:3px;background:var(--lime);color:#00463c;display:grid;place-items:center;font:600 13px/1 inherit;text-align:center}
+.cells .c{background:var(--cor);color:#2b0600}.cells .s{background:#f3cf7a;color:#3a2700}.cells .bell{box-shadow:inset 0 0 0 3px #fff}
+.lane{margin:12px 0}.lane>b{display:block;font-size:15px;margin-bottom:5px}
+@media(max-width:640px){.cells{grid-template-columns:repeat(12,minmax(0,1fr))}}
+</style></head><body>
+<header><div class="in">
+<h1>Одна неудачная проверка ещё не повод будить человека</h1>
+<p>Каждую минуту сервис проверяют и получают ответ: работает или нет. Между этим ответом и звонком дежурному стоит автомат состояний, и он помнит прошлые ответы. Нажимай на минуты в первой строке, меняй настройки и смотри, когда каждый из двух автоматов решит позвать человека.</p>
+<div class="btn" data-k="p"><button data-v="blip">Короткий сбой</button><button data-v="real">Настоящий отказ</button><button data-v="flap">Мигание</button></div>
+<div class="lane" style="margin-top:18px"><b>Результат проверки, 24 минуты</b><div class="cells" id="raw"></div></div>
+<div class="lane"><b>Nagios: проблема подтверждена после <span id="nv"></span></b><div class="cells" id="nag"></div></div>
+<div class="lane"><b>Prometheus: <code>for: <span id="fv"></span>m</code>, <code>keep_firing_for: <span id="kv"></span>m</code></b><div class="cells" id="pro"></div></div>
+<p class="key"><span><i></i>всё хорошо</span><span><i style="background:#f3cf7a"></i>подозрение, человека не зовём</span><span><i class="hot"></i>проблема</span><span>белая рамка: отправлено уведомление</span></p>
+<div class="two" style="margin-top:18px"><div>
+<label class="ctl"><b>Nagios, max_check_attempts</b><input type="range" min="1" max="6" data-r="n"></label>
+<div class="figs"><div><b id="n1"></b><span>уведомлений Nagios</span></div><div><b id="n2"></b><span>переходов с учётом весов</span></div></div>
+</div><div>
+<label class="ctl"><b>Prometheus, for</b><input type="range" min="0" max="8" data-r="f"></label>
+<label class="ctl"><b>Prometheus, keep_firing_for</b><input type="range" min="0" max="8" data-r="k"></label>
+<div class="figs"><div><b id="p1"></b><span>уведомлений Prometheus</span></div></div>
+</div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что такое проверка</h2>
+<p>Возьмём одно действие. Планировщик Nagios запускает маленькую программу <code>check_http</code>. Она открывает соединение с сервисом, ждёт ответа и завершается с кодом: 0 значит OK, 1 — WARNING, 2 — CRITICAL, 3 — UNKNOWN. Планировщик читает код и строку текста. Больше он о сервисе ничего не знает.</p>
+<p>Это решение принято <strong>в момент измерения и рядом с ним</strong>. Программа сама сравнила задержку с порогом и вернула одно из четырёх слов. Если завтра порог 500 мс окажется неудачным, прошлую неделю с новым порогом не пересчитать: миллисекунды нигде не остались, если их не сохранили отдельно.</p>
+<p>Система на метриках разрезает этот процесс иначе. Приложение отдаёт число, хранилище запоминает его историю, а сравнение с порогом делает правило, которое вычисляется позже и отдельно. Поэтому порог можно поменять и примерить к прошлому. Плата за это — историю нужно хранить, а цепочка до уведомления становится длиннее.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Зачем автомату память</h2>
+<p>Одиночный ответ ненадёжен. Пакет потерялся, сборка мусора заняла полсекунды, балансировщик переключился — и проверка провалилась, хотя пользователи ничего не заметили. Поэтому между измерением и человеком ставят <strong>автомат состояний</strong>: он хранит текущее состояние и правило, по которому следующий ответ его меняет.</p>
+<div class="two"><div>
+<h3>Nagios считает попытки</h3>
+<p>Первая неудача переводит сервис в состояние SOFT: проблема под подозрением, уведомлений нет. Если неудачи продолжаются и их число доходит до <code>max_check_attempts</code>, состояние становится HARD и уходит уведомление. Удачная проверка посреди SOFT тихо возвращает всё назад.</p>
+</div><div>
+<h3>Prometheus считает время</h3>
+<p>Когда условие правила стало истинным, алерт переходит в <code>pending</code>. Если оно оставалось истинным при каждом вычислении в течение <code>for</code>, алерт становится <code>firing</code> и уходит в Alertmanager. Одно ложное вычисление сбрасывает отсчёт полностью.</p>
+</div></div>
+<p>Разница заметна, когда меняется частота. Три попытки раз в минуту и три попытки раз в пять минут — это разная выдержка при одной и той же настройке. <code>for: 5m</code> означает пять минут при любом <code>evaluation_interval</code>, хотя проверить это правило сможет только в моменты вычислений.</p>
+<h3>Цена выдержки</h3>
+<p>Выдержка убирает ложные вызовы и на столько же задерживает настоящие. Поставь «Настоящий отказ» и двигай <code>for</code>: белая рамка уезжает вправо минута за минутой. А сбой короче выдержки автомат не покажет вовсе, даже если такие сбои идут каждые десять минут. Поэтому для SLO вместо длинного <code>for</code> берут два окна burn rate из <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/burn-rate-alerts.html">третьей недели</a>.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Мигание</h2>
+<p>Выбери «Мигание» и поставь <code>max_check_attempts</code> в 1. Сервис то падает, то поднимается, и каждое изменение превращается в пару уведомлений: «сломалось», «починилось». Через час их перестают читать, и это опаснее самого мигания.</p>
+<dl>
+<dt>Nagios измеряет частоту смен</dt><dd>Он помнит 21 последний результат, то есть 20 возможных переходов, и считает, какая доля из них произошла. Свежие переходы весят больше старых: вес растёт примерно от 0,8 до 1,2. Выше верхнего порога сервис помечают как мигающий, и уведомления о нём прекращаются. Пометка снимается только ниже <em>нижнего</em> порога.</dd>
+<dt>Prometheus удерживает алерт</dt><dd><code>keep_firing_for</code> оставляет алерт гореть ещё заданное время после того, как условие перестало выполняться. Несколько провалов подряд сливаются в один инцидент. Поставь 3 минуты и сравни число уведомлений.</dd>
+</dl>
+<p>Два разных порога на вход и на выход называют <strong>гистерезисом</strong>. С одним порогом значение, которое колеблется вокруг него, само создаёт мигание. Второй порог требует, чтобы стало не просто «чуть лучше», а заметно лучше.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Автомат тоже может сломаться</h2>
+<p>Состояние живёт в памяти какого-то процесса, и для него действуют обычные вопросы о состоянии.</p>
+<ul>
+<li><strong>Перезапуск.</strong> Если отсчёт <code>for</code> начинался бы заново после каждого рестарта, долгий алерт с <code>for: 1h</code> мог бы не сработать никогда. Поэтому Prometheus пишет служебный ряд <code>ALERTS_FOR_STATE</code> и после старта восстанавливает время начала из него.</li>
+<li><strong>Зависимости.</strong> Упал коммутатор, и сорок узлов за ним перестали отвечать. Nagios знает родителей узла и отличает DOWN от UNREACHABLE. В Prometheus похожую роль играет подавление (inhibition) в Alertmanager: алерт о коммутаторе заглушает алерты об узлах.</li>
+<li><strong>Нет ответа.</strong> UNKNOWN и отсутствие ряда — не «хорошо» и не «плохо». Для пропавших данных нужно отдельное правило, иначе автомат увидит ложное условие и спокойно вернётся в исходное состояние.</li>
+</ul>
+<h3>Почему от проверок ушли к метрикам</h3>
+<p>Проверка отвечает на вопрос «жив ли этот экземпляр?». Когда серверов десять и у каждого есть имя, вопрос хороший. Когда pod тысяча и они сменяются каждый день, падение одного — норма, а важна доля неудачных запросов по всему сервису. Такую долю из кодов возврата не сложить, нужны числа.</p>
+<p>Нагрузка тоже отличается. Тысяча узлов по 20 проверок раз в 5 минут — это 67 запусков программ в секунду. При опросе <code>/metrics</code> это 1000 HTTP-запросов за интервал, и каждый приносит сотни рядов сразу. Но сама идея не устарела: внешняя проверка «открывается ли страница» видит то, чего сервис о себе не расскажет. В мире Prometheus её делает blackbox exporter, только результатом становится метрика <code>probe_success</code>.</p>
+<p class="sm">Источники: <a href="https://assets.nagios.com/downloads/nagioscore/docs/nagioscore/4/en/statetypes.html">Nagios, State Types</a>, <a href="https://assets.nagios.com/downloads/nagioscore/docs/nagioscore/4/en/flapping.html">Nagios, Flapping</a>, <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus, Alerting rules</a>. Симулятор упрощён: проверка и вычисление правила происходят раз в минуту, повторная проверка Nagios идёт с тем же интервалом.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Правило вычисляется раз в минуту, стоит <code>for: 5m</code>. Сервис каждые 6 минут падает на 4 минуты и на 2 минуты оживает. Пользователи теряют две трети запросов. Что покажет алерт и что изменится, если добавить <code>keep_firing_for: 3m</code>?</p>
+<details><summary>Показать ответ</summary><p>Алерт не сработает ни разу. За 4 минуты он доходит только до <code>pending</code>, а первое же удачное вычисление сбрасывает отсчёт. <code>keep_firing_for</code> не поможет: он удерживает алерт, который уже горит, а этот так и не загорелся. Нужно менять само условие, например считать долю ошибок за 10 минут. Она держится около 67% и не обнуляется в коротких промежутках.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const P={blip:[6],real:[8,9,10,11,12,13,14,15,16,17],flap:[2,3,6,7,8,11,12,15,16,19,20]};
+const st={p:'real',bad:[8,9,10,11,12,13,14,15,16,17],last:'real',n:3,f:3,k:0};
+self.nagios=(bad,n)=>{let c=0,hard=false;return bad.map(b=>{let bell=false;if(b){if(!hard&&++c>=n){hard=true;bell=true}}else{bell=hard;hard=false;c=0}return{s:hard?'c':b?'s':'',bell}})};
+self.prom=(bad,f,k)=>{let since=-1,fire=false,off=-1;return bad.map((b,t)=>{let bell=false;
+  if(b){off=-1;if(since<0)since=t;if(!fire&&t-since>=f){fire=true;bell=true}}
+  else if(fire){if(off<0)off=t;if(t-off>=k){fire=false;bell=true;since=-1}}
+  else since=-1;
+  return{s:fire?'c':b?'s':'',bell}})};
+// Взвешенная доля переходов: последние 21 результат, вес от 0,8 до 1,2.
+self.flapPct=bad=>{const l=bad.slice(-21);let s=0;for(let i=1;i<l.length;i++)if(l[i]!==l[i-1])s+=.8+.4*(i-1)/19;return s/20*100};
+const plural=(x,a,b,c)=>x%10===1&&x%100!==11?a:x%10>=2&&x%10<=4&&(x%100<12||x%100>14)?b:c;
+const cell=(r,t)=>`<i class="${r.s}${r.bell?' bell':''}" style="font-style:normal" title="минута ${t+1}">${r.s==='c'?'!':r.s==='s'?'?':''}</i>`;
+const go=ui(st,()=>{
+  if(st.p!==st.last&&P[st.p]){st.bad=[...P[st.p]];st.last=st.p}
+  const bad=Array.from({length:24},(_,t)=>st.bad.includes(t)),a=nagios(bad,st.n),b=prom(bad,st.f,st.k);
+  $('raw').innerHTML=bad.map((x,t)=>`<button data-m="${t}" class="${x?'c':''}" aria-label="минута ${t+1}, ${x?'ошибка':'успех'}">${x?'!':''}</button>`).join('');
+  $('nag').innerHTML=a.map(cell).join('');$('pro').innerHTML=b.map(cell).join('');
+  $('nv').textContent=st.n+' '+plural(st.n,'неудачи','неудач','неудач')+' подряд';$('fv').textContent=st.f;$('kv').textContent=st.k;
+  const na=a.filter(x=>x.bell).length,pr=b.filter(x=>x.bell).length,fl=flapPct(bad);
+  $('n1').textContent=na;$('p1').textContent=pr;$('n2').textContent=num(fl)+'%';
+  const first=bad.indexOf(true),n0=a.findIndex(x=>x.bell),p0=b.findIndex(x=>x.bell);
+  const d=(w,i)=>i<0?`${w} никого не позвал`:`${w} позвал ${i===first?'сразу':`через ${i-first} мин`}`;
+  $('msg').textContent=first<0?'Все проверки успешны, оба автомата стоят в исходном состоянии.':`${d('Nagios',n0)}, ${d('Prometheus',p0)} после первой неудачи. Уведомления считаются вместе с сообщениями о восстановлении.${fl>=20?' Доля переходов выше 20%: с таким верхним порогом Nagios пометил бы сервис как мигающий.':''}`;
+});
+$('raw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=+b.dataset.m;st.bad=st.bad.includes(m)?st.bad.filter(x=>x!==m):[...st.bad,m];st.p=st.last='own';go();$('raw').children[m].focus()});
+}</script></body></html>

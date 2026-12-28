@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Reclaim, swap и PSI</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как Linux освобождает память: пороги, kswapd, direct reclaim, swap и pressure stall information. Читатель меняет скорость выделения и содержимое памяти и видит, когда программа начинает стоять, а затем отмечает на сетке простои задач и считает some и full. Тёмно-зелёный график. vm.swappiness, memory.high, memory pressure.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.psi{display:grid;gap:5px;margin:12px 0}.psi div{display:grid;grid-template-columns:minmax(0,5em) repeat(20,minmax(0,1fr));gap:3px;align-items:center;font-size:15px}
+.psi button{min-height:0;height:34px;padding:0;border:0;border-radius:3px;background:var(--acc)}.psi .w{background:var(--cor)}.psi .z{background:var(--line)}.psi i{height:12px;border-radius:2px;background:var(--bg)}.psi .on{background:var(--bad)}
+</style></head><body>
+<header><div class="in">
+<h1>Память кончается не сразу: сначала начинается ожидание</h1>
+<p>Программы забирают память, ядро её возвращает. Пока оно успевает, никто ничего не замечает. Меняй скорость выделения и то, чем память занята, и следи за моментом, когда расплачиваться начинает сама программа.</p>
+<svg id="pl" height="240" role="img" aria-label="Свободная память за 10 секунд"></svg>
+<div class="two" style="margin-top:14px"><div>
+<label class="ctl"><b>Программы просят: <span id="av"></span></b><input type="range" min="50" max="800" step="50" data-r="a"></label>
+<div class="ctl"><b>Чем занята остальная память</b><div class="btn" data-k="k"><button data-v="clean">чистый кеш файлов</button><button data-v="dirty">незаписанные файлы</button><button data-v="swap">куча, есть swap</button><button data-v="none">куча, swap нет</button></div></div>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="rk"></b><span>MiB/с ядро возвращает в фоне</span></div><div><b id="stl"></b><span>времени программа простояла</span></div><div><b id="got"></b><span>получено из запрошенного</span></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Три порога</h2>
+<p>Ядро не ждёт, пока свободная память закончится. Оно следит за тремя отметками, они нарисованы на графике.</p>
+<ol>
+<li>Свободной памяти стало меньше отметки <strong>low</strong>. Просыпается фоновый поток <code>kswapd</code> и начинает искать, что освободить. Программы продолжают работать.</li>
+<li>Он трудится, пока свободная память не поднимется до <strong>high</strong>, и засыпает. На графике это пила.</li>
+<li>Если выделяют быстрее, чем он освобождает, уровень доходит до <strong>min</strong>. С этого момента поток, который попросил страницу, <em>сам</em> отправляется искать, что освободить. Это <strong>direct reclaim</strong>.</li>
+</ol>
+<p>Третий шаг виден пользователю. Обычная строка кода, которая создаёт объект, вдруг ждёт записи чужого файла на диск. В профиле процессора этого почти нет, приложение ничего не логировало, а запрос завис на 40 мс.</p>
+<h3>Почему reclaim бывает дешёвым и дорогим</h3>
+<dl>
+<dt>Чистая файловая страница</dt><dd>На диске лежит точно такая же. Её просто забывают, это доли микросекунды.</dd>
+<dt>Грязная файловая страница</dt><dd>Сначала нужно записать. Скорость освобождения становится скоростью диска.</dd>
+<dt>Анонимная страница</dt><dd>Оригинала нет. Единственный выход — записать в swap, а потом, возможно, прочитать обратно.</dd>
+<dt>Анонимная без swap</dt><dd>Освободить нельзя вообще. Ядро давит на оставшийся файловый кеш, а когда он кончится, выбирает процесс и убивает его.</dd>
+</dl>
+<p>Поэтому «занято 90%» — это не диагноз. 90% чистого кеша — здоровая машина, 90% кучи без swap — машина у края.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Swap: не болезнь, а запасной выход</h2>
+<p>Без swap ядру при нехватке памяти остаётся вытеснять только файлы, в том числе код работающих программ. Их страницы тут же нужны снова, и машина начинает читать с диска собственные исполняемые файлы. Небольшой swap позволяет убрать кучу, к которой никто не обращался неделю, и сохранить горячий кеш.</p>
+<p><strong>Занятый swap ничего не доказывает.</strong> Гигабайт мог уйти туда месяц назад и с тех пор никому не понадобиться. Важно движение: счётчики <code>pswpin</code> и <code>pswpout</code> в <code>/proc/vmstat</code>. Если страницы постоянно ходят туда и обратно, рабочий набор не помещается.</p>
+<p><code>vm.swappiness</code> принимает значения от 0 до 200, по умолчанию 60. Часто его читают как «процент памяти, после которого начнётся swap», и это неверно. Это сравнительная цена: насколько дорого вернуть анонимную страницу относительно файловой. Значение 100 говорит ядру, что они одинаковы.</p>
+</div></section>
+
+<section><div class="in">
+<h2>PSI: измеряем не память, а потерянное время</h2>
+<p>Все прежние метрики отвечают «сколько занято». Нужен другой вопрос: <strong>сколько работы не сделано, потому что памяти не хватало?</strong> На него отвечает <code>memory.pressure</code>. Ядро знает, когда задача стоит в direct reclaim или ждёт возврата вытесненной страницы, и складывает это время.</p>
+<p>Ниже две секунды жизни трёх задач, клетка — 100 мс. Нажимай на клетки: задача работает, стоит из-за памяти или спит без дела.</p>
+<div class="btn" data-k="p"><button data-v="one">Стоит одна</button><button data-v="turn">Стоят по очереди</button><button data-v="all">Стоят вместе</button></div>
+<div class="psi" id="psi"></div>
+<p class="key"><span><i></i>работает</span><span><i class="hot"></i>ждёт память</span><span><i class="dim"></i>нет работы</span></p>
+<div class="figs"><div><b id="so"></b><span><code>some</code>: стоит хотя бы одна</span></div><div><b id="fu"></b><span><code>full</code>: стоят все, у кого есть работа</span></div></div>
+<p class="msg" id="pm" aria-live="polite"></p>
+<h3>Чем они различаются по смыслу</h3>
+<p><code>some</code> говорит, что кто-то замедлился. <code>full</code> говорит, что полезной работы не было вообще: процессор свободен, а делать нечего, все ждут. Высокий <code>full</code> — это машина, которая занята перекладыванием страниц.</p>
+<pre><code>some avg10=4.20 avg60=1.87 avg300=0.41 total=575008
+full avg10=1.10 avg60=0.52 avg300=0.10 total=210443</code></pre>
+<p>Проценты сглажены за 10, 60 и 300 секунд, а <code>total</code> — накопленные микросекунды. Короткий простой в 300 мс почти не сдвинет <code>avg60</code>, но в <code>total</code> останется целиком. Поэтому в систему метрик отправляют <code>total</code> и берут от него <code>rate</code>.</p>
+<p>В опыте из <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/page-cache-working-set.html">прошлого урока</a> это выглядело так. Пока файл помещался в лимит, <code>total</code> не изменился ни на микросекунду. При лимите 192 MiB он вырос на 296 мс за прогон, при 128 MiB — на 279 мс. RSS всё это время показывал одно и то же.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>В контейнере нехватка своя</h2>
+<p>У каждой cgroup есть собственный лимит, и reclaim запускается внутри неё, даже если на узле свободны десятки гигабайт. Поэтому глобальный <code>free</code> ничего не говорит о контейнере, а файл <code>memory.pressure</code> есть у каждой группы отдельно.</p>
+<dl>
+<dt><code>memory.high</code></dt><dd>Мягкая граница. Превысил — потоки группы притормаживают и заставляют освобождать память. Убийства нет. Видно по <code>high</code> в <code>memory.events</code> и по росту pressure.</dd>
+<dt><code>memory.max</code></dt><dd>Жёсткая граница. Память сначала пробуют освободить, а если не вышло, зовут OOM killer. Ему посвящён <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cgroup-memory-oom.html">следующий урок</a>.</dd>
+<dt><code>memory.low</code></dt><dd>Защита снизу. Память группы ниже этой отметки ядро трогает, только когда больше взять негде.</dd>
+</dl>
+<h3>Алерт, который успевает</h3>
+<p>Алерт на OOM сообщает о том, что уже случилось. Алерт на процент занятой памяти кричит о здоровом кеше. Давление ловит середину: работа уже теряется, но процесс ещё жив. Порог подбирают по своей нагрузке: для пакетной задачи 10% <code>some</code> терпимы, а для сервиса с p99 в 20 мс это уже авария.</p>
+<p class="sm">Источники: <a href="https://docs.kernel.org/admin-guide/mm/concepts.html">Linux, Memory Management Concepts</a>, <a href="https://docs.kernel.org/accounting/psi.html">Linux, PSI</a>, <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">Linux, /proc/sys/vm</a>, <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Linux, cgroup v2, Memory</a>. Первый симулятор — модель с постоянными скоростями: фоновое освобождение 600, 200, 100 и 0 MiB/с, direct reclaim добавляет ещё половину от него.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Два сервера, на обоих занято 95% памяти. На первом <code>some avg60</code> равен 0, на втором 18%, <code>full</code> 9%. Swap на первом занят на 2 GiB, на втором его нет. Какой сервер болен и что бы ты посмотрел на нём следующим?</p>
+<details><summary>Показать ответ</summary><p>Болен второй. 18% времени кто-то стоял из-за памяти, а 9% времени стояли все сразу. Занятый swap первого сервера не мешает: давление нулевое, значит, эти страницы никому не нужны. На втором смотрят, чем занята память: много ли анонимной и сколько осталось файлового кеша. Затем скорость <code>workingset_refault_file</code> и чтения с диска. Без swap весь reclaim достаётся файлам, поэтому вероятнее всего вытесняется горячий кеш или код программ.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const K={clean:600,dirty:200,swap:100,none:0},HI=300,LO=200,MI=100;
+const mk=p=>Array.from({length:3},(_,r)=>Array.from({length:20},(_,c)=>p==='one'?(r===0&&c>=6&&c<14?1:0):p==='turn'?(c>=3+r*5&&c<8+r*5?1:0):(c>=6&&c<14?(r===2&&c>9?2:1):0)));
+const st={a:400,k:'dirty',p:'turn',last:'turn',g:mk('turn')};
+self.tank=(a,k)=>{const dt=.02,o=[];let f=600,on=false,stall=0,got=0;for(let i=0;i<500;i++){if(f<LO)on=true;if(f>=HI)on=false;const bg=on?k:0;let take=a,direct=false;
+  if(f<=MI){const cap=bg+k*.5;if(cap<a){take=cap;direct=true;stall+=dt*(1-cap/a)}f+=direct?0:(bg-take)*dt}else f+=(bg-take)*dt;
+  f=Math.max(MI,f);got+=take*dt;o.push([i*dt,f,direct])}return{o,stall:stall/10,got:got/(a*10)}};
+function plot(){
+  const w=$('pl').clientWidth||800,L=44,R=70,x=t=>L+(w-L-R)*t/10,y=v=>10+(1-v/600)*195,{o}=tank(st.a,K[st.k]);let bad='',path='';
+  o.forEach(([t,f,d],i)=>{path+=(i?'L':'M')+x(t).toFixed(1)+' '+y(f).toFixed(1)});
+  const s=o.findIndex(q=>q[2]);if(s>=0)bad=`<rect x="${x(o[s][0])}" y="${y(600)}" width="${x(10)-x(o[s][0])}" height="${y(0)-y(600)}" fill="var(--cor)" opacity=".28"/><text x="${Math.min(x(o[s][0])+8,x(10)-150)}" y="${y(560)}" font-size="14" fill="#fff">программа ждёт</text>`;
+  $('pl').innerHTML=bad+[[HI,'high'],[LO,'low'],[MI,'min']].map(([v,n])=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-dasharray="5 5" stroke-opacity=".55"/><text x="${w-R+8}" y="${y(v)+5}" font-size="14" fill="#fff">${n}</text>`).join('')+
+   `<line x1="${L}" x2="${w-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/><text x="0" y="${y(0)+5}" font-size="14" fill="var(--mut)">0</text><text x="0" y="${y(600)+5}" font-size="14" fill="var(--mut)">600</text>`+
+   [0,5,10].map(t=>`<text x="${x(t)}" y="232" font-size="14" text-anchor="middle" fill="var(--mut)">${t} с</text>`).join('')+`<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+}
+self.psi=g=>{let s=0,f=0;const c=[];for(let i=0;i<20;i++){const col=g.map(r=>r[i]),act=col.filter(x=>x!==2),w=act.filter(x=>x===1).length,S=w>0,F=S&&w===act.length;s+=S;f+=F;c.push([S,F])}return{s:s*5,f:f*5,c}};
+const go=ui(st,()=>{
+  if(st.p!==st.last&&st.p!=='own'){st.g=mk(st.p);st.last=st.p}
+  plot();const k=K[st.k],r=tank(st.a,k);
+  $('av').textContent=st.a+' MiB/с';$('rk').textContent=k;$('stl').textContent=num(r.stall*100)+'%';$('stl').className=r.stall>.001?'neg':'pos';$('got').textContent=num(r.got*100)+'%';
+  $('msg').textContent=!k?'Освободить нечего. Уровень дошёл до min, и дальше ядру остаётся только OOM killer.':r.stall>.001?`Фоновый поток не успевает. После отметки min программа сама участвует в уборке и часть времени стоит. Из-за этого она просит память медленнее, и система приходит к равновесию ценой задержек.`:'Фонового потока хватает: он просыпается у low, поднимает уровень до high и засыпает. Программа ни разу не ждала.';
+  const q=psi(st.g);
+  $('psi').innerHTML=st.g.map((row,i)=>`<div><span>Задача ${i+1}</span>${row.map((v,j)=>`<button data-c="${i},${j}" class="${v===1?'w':v===2?'z':''}" aria-label="задача ${i+1}, ${j*100} мс: ${['работает','ждёт память','нет работы'][v]}"></button>`).join('')}</div>`).join('')+
+    `<div><code>some</code>${q.c.map(c=>`<i class="${c[0]?'on':''}"></i>`).join('')}</div><div><code>full</code>${q.c.map(c=>`<i class="${c[1]?'on':''}"></i>`).join('')}</div>`;
+  $('so').textContent=q.s+'%';$('fu').textContent=q.f+'%';$('fu').className=q.f?'neg':'pos';
+  $('pm').textContent=q.f?'Есть моменты, когда стоят все активные задачи. Задача без работы не мешает: ждать ей нечего, и в full она не участвует.':q.s?'В каждый момент хотя бы одна задача работала, поэтому full равен нулю. Но some складывает простои по времени, а не по задачам, и чередование раздувает его.':'Никто не ждал память.';
+});
+$('psi').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const [i,j]=b.dataset.c.split(',').map(Number);st.g[i][j]=(st.g[i][j]+1)%3;st.p=st.last='own';go();document.querySelector(`[data-c="${i},${j}"]`).focus()});
+const ro=new ResizeObserver(plot);ro.observe($('pl'));
+}</script></body></html>

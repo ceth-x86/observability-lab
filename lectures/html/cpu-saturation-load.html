@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Насыщение CPU и load average</title>
+<meta name="claude:search" content="Интерактивный урок на русском о загрузке процессора, очереди выполнения, load average, steal time и CPU pressure. Читатель задаёт число вычисляющих и ждущих диск потоков и видит, как три средних нагрузки догоняют правду с опозданием, затем отнимает процессорное время у виртуальной машины. Тёмно-зелёный график. USE method, uninterruptible sleep, PSI.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.burst{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1.5px solid var(--line)}.burst i{flex:1;background:var(--acc);border-radius:2px 2px 0 0}.burst .hot{background:var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Load 8 бывает и при простаивающем процессоре</h1>
+<p>Load average — одно из первых чисел, которые смотрят на медленной машине, и одно из самых обманчивых. Задай нагрузку, которая началась на 5-й минуте, и сравни три средних с тем, что происходило на самом деле.</p>
+<div class="btn" data-k="p"><button data-v="cpu">Не хватает процессора</button><button data-v="disk">Завис диск</button><button data-v="ok">Ровная работа</button></div>
+<svg id="pl" height="240" role="img" aria-label="Load average за 30 минут" style="margin-top:16px"></svg>
+<div class="two" style="margin-top:14px"><div>
+<label class="ctl"><b>Потоков, которым нужен процессор: <span id="rv"></span></b><input type="range" min="0" max="12" data-r="r"></label>
+<label class="ctl"><b>Потоков, застрявших на диске: <span id="dv"></span></b><input type="range" min="0" max="12" data-r="d"></label>
+<label class="ctl"><b>Нагрузка длится: <span id="lv"></span></b><input type="range" min="1" max="20" data-r="l"></label>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="u"></b><span>загрузка четырёх ядер</span></div><div><b id="q"></b><span>потоков ждут процессор</span></div><div><b id="m1"></b><span>load за 1 мин, через минуту после начала</span></div><div><b id="m15"></b><span>load за 15 мин в тот же момент</span></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что именно считает load average</h2>
+<p>Каждые пять секунд ядро пересчитывает, сколько потоков сейчас <strong>выполняются, ждут процессор или спят непрерываемым сном</strong> (состояние <code>D</code>). Последнее слагаемое есть только в Linux. Его добавили в 1993 году: автор правки заметил, что после замены быстрого диска подкачки на медленный нагрузка <em>падала</em>, хотя машина еле шевелилась. Поэтому load отвечает на вопрос «сколько потоков чем-то заняты или застряли», а не «сколько не хватает ядер».</p>
+<p>Из мгновенного числа делают сглаженное. Новое значение равно старому, немного сдвинутому к текущему:</p>
+<pre><code>load = load × e^(−5/60) + n × (1 − e^(−5/60))      для среднего «за минуту»</code></pre>
+<p>Это не среднее за последнюю минуту. Прошлое не выпадает из окна, а постепенно тускнеет. Через минуту постоянной нагрузки «минутный» load проходит только 63% пути до правды, а пятнадцатиминутный — 6%. Зато и гаснет он так же медленно: сбой кончился, а load ещё высокий.</p>
+<h3>Как читать три числа</h3>
+<p>Сравнивать их между собой полезнее, чем с порогом. Первое больше третьего — нагрузка растёт. Меньше — спадает. А чтобы понять, много это или мало, нужно знать число ядер <em>и</em> сколько потоков в состоянии <code>D</code>. Load 8 на четырёх ядрах может значить четверо в очереди за процессором, а может — восемь потоков, ждущих мёртвый сетевой диск при загрузке 0%.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Загрузка и насыщение отвечают на разные вопросы</h2>
+<p><strong>Загрузка</strong> (utilization) — какую долю времени ядра были заняты. <strong>Насыщение</strong> (saturation) — сколько работы ждёт, потому что ядер не хватило. Загрузка останавливается на 100%, а очередь может расти дальше. Поэтому отличить «ровно хватает» от «не хватает вдвое» способна только вторая.</p>
+<p>Есть и обратная ловушка: загрузка низкая, а очередь есть. Вот одна секунда работы сервиса, разбитая на отрезки по 25 мс. Запросы приходят пачками.</p>
+<label class="ctl"><b>Работа собрана в пачки: <span id="kv"></span></b><input type="range" min="1" max="10" data-r="k"></label>
+<div class="burst" id="burst"></div>
+<p class="msg" id="bm" aria-live="polite"></p>
+<p>График с шагом 15 секунд покажет во всех случаях одну и ту же линию. Спорить с ним бесполезно, он честно усреднил. Нужна метрика, которая накапливает само ожидание, сколько бы коротким оно ни было.</p>
+<h3>Pressure Stall Information</h3>
+<p>Такую метрику ядро ведёт с версии 4.20. Файл <code>/proc/pressure/cpu</code> говорит, какую долю времени хотя бы один поток был готов, но не получал процессор:</p>
+<pre><code>some avg10=12.40 avg60=8.15 avg300=2.03 total=48210733</code></pre>
+<p><code>total</code> — накопленные микросекунды ожидания, то есть обычный Counter. По нему видны и короткие пачки, которые в <code>avg10</code> растворятся. Строка <code>full</code> для CPU на уровне всей машины не определена и равна нулю: если кто-то ждёт процессор, то кто-то другой на нём работает.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Steal: процессор забрал кто-то снаружи</h2>
+<p>Виртуальная машина видит четыре ядра, но физические ядра принадлежат гипервизору, и он делит их между машинами. Иногда гость готов считать, а гипервизор в это время исполняет соседа. Гость узнаёт об этом задним числом, и ядро записывает пропавшее время в <code>steal</code>.</p>
+<label class="ctl"><b>Steal: <span id="sv"></span></b><input type="range" min="0" max="80" step="5" data-r="s"></label>
+<div class="bars" id="sb"></div>
+<p class="msg" id="sm" aria-live="polite"></p>
+<p>Внутри гостя с этим ничего не сделать: оптимизация кода не вернёт украденное. Если steal держится, меняют тип машины или узел. Частый случай — облачные машины с кредитами: пока кредит есть, всё быстро, а когда кончился, steal подскакивает и держится.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как читать /proc/stat без ошибок</h2>
+<p>Первая строка файла — накопленное время всех ядер в тиках, обычно по 10 мс:</p>
+<pre><code>        user  nice  system    idle  iowait  irq  softirq  steal  guest  guest_nice
+cpu   482100   120   91500  9034000   21000    0     4300   7800      0           0</code></pre>
+<ul>
+<li><strong>Это счётчики.</strong> Одно чтение показывает среднее с момента загрузки. Загрузка за интервал — разность двух чтений, где занятое время делят на сумму всех полей.</li>
+<li><strong><code>guest</code> уже входит в <code>user</code>.</strong> Сложишь оба — посчитаешь дважды. То же с <code>guest_nice</code> и <code>nice</code>.</li>
+<li><strong><code>iowait</code> — разновидность простоя.</strong> Процессор свободен, а какой-то поток ждёт диск. Займи этот процессор вычислениями, и <code>iowait</code> исчезнет, хотя диск не стал быстрее. Документация прямо называет поле ненадёжным, оно может даже уменьшаться.</li>
+<li><strong>Среднее по ядрам прячет одно полное.</strong> 25% на четырёх ядрах — это ровная нагрузка или один поток, который упёрся в своё ядро. Различает только разбивка по ядрам.</li>
+</ul>
+<h3>Порядок вопросов</h3>
+<p>Сначала PSI или время в очереди: ждёт ли кто-нибудь процессор? Если нет, причина медленной работы не в нём, каким бы большим ни был load. Если да — кто его занял: наш код, соседи по машине, гипервизор через steal или квота контейнера. Последнюю разбирает <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cpu-throttling.html">следующий урок</a>, в загрузке машины её не видно совсем.</p>
+<p class="sm">Источники: <a href="https://www.brendangregg.com/blog/2017-08-08/linux-load-averages.html">Brendan Gregg, Linux Load Averages</a>, <a href="https://docs.kernel.org/accounting/psi.html">Linux, PSI</a>, <a href="https://man7.org/linux/man-pages/man5/proc_stat.5.html">proc_stat(5)</a>, <a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>. Графики — модель, строки файлов — придуманные примеры формата.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>На машине с 8 ядрами load average равен <code>24, 23, 22</code>, загрузка CPU 15%, steal 0, а <code>total</code> в <code>/proc/pressure/cpu</code> почти не растёт. Дежурный предлагает добавить ядра. Что происходит и какой файл проверить следующим?</p>
+<details><summary>Показать ответ</summary><p>Ядра не помогут: процессор почти свободен, и PSI подтверждает, что его никто не ждёт. Значит, load набрали потоки в состоянии <code>D</code>, примерно 23 из 24. Все три числа близки, то есть так уже давно, четверть часа и больше. Дальше смотрят <code>/proc/pressure/io</code> и список процессов в состоянии <code>D</code>. Типичная причина — зависший сетевой диск.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const P={cpu:{r:8,d:0,l:10},disk:{r:0,d:8,l:10},ok:{r:3,d:0,l:20}},CORES=4;
+const st={p:'disk',last:'disk',r:0,d:8,l:10,k:10,s:40};
+self.loads=(n,len)=>{const a=[1,5,15].map(m=>Math.exp(-5/60/m)),v=[0,0,0],o=[];for(let i=0;i<=360;i++){const t=i/12;o.push([t,...v]);const cur=t>=5&&t<5+len?n:0;a.forEach((e,j)=>v[j]=v[j]*e+cur*(1-e))}return o};
+function plot(){
+  const w=$('pl').clientWidth||800,n=st.r+st.d,o=loads(n,st.l),mx=Math.max(5,n+1),L=30,R=w<560?8:90,x=t=>L+(w-L-R)*t/30,y=v=>12+(1-v/mx)*195;
+  const path=j=>o.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[j]).toFixed(1)).join('');
+  const C=['var(--cor)','var(--acc)','#8fc7b9'],e=o[360],ls=[];
+  let ly=[1,2,3].map(j=>({j,y:y(e[j])+5})).sort((a,b)=>a.y-b.y);for(let i=1;i<3;i++)ly[i].y=Math.max(ly[i].y,ly[i-1].y+18);const over=ly[2].y-212;if(over>0)ly.forEach(q=>q.y-=over);
+  $('pl').innerHTML=`<rect x="${x(5)}" y="${y(n)}" width="${x(Math.min(30,5+st.l))-x(5)}" height="${y(0)-y(n)}" fill="var(--line)" opacity=".45"/>`+
+   `<line x1="${L}" x2="${w-R}" y1="${y(4)}" y2="${y(4)}" stroke="#fff" stroke-dasharray="5 5" stroke-opacity=".7"/><text x="${L+4}" y="${y(4)-6}" font-size="14" fill="#fff">4 ядра</text>`+
+   `<line x1="${L}" x2="${w-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/><text x="0" y="${y(0)+5}" font-size="14" fill="var(--mut)">0</text><text x="0" y="${y(mx-1)+5}" font-size="14" fill="var(--mut)">${mx-1}</text>`+
+   [5,10,20].map(t=>`<text x="${x(t)}" y="230" font-size="14" text-anchor="middle" fill="var(--mut)">${t} мин</text>`).join('')+
+   [1,2,3].map(j=>`<path d="${path(j)}" fill="none" stroke="${C[j-1]}" stroke-width="3"/>`).join('')+
+   (w<560?'':ly.map(q=>`<text x="${w-R+8}" y="${q.y}" font-size="14" fill="${C[q.j-1]}">${[1,5,15][q.j-1]} мин</text>`).join(''));
+}
+ui(st,()=>{
+  if(st.p!==st.last&&P[st.p]){Object.assign(st,P[st.p]);st.last=st.p;for(const k of 'rdl')document.querySelector(`[data-r=${k}]`).value=st[k]}
+  plot();const n=st.r+st.d,at=loads(n,Math.max(1,st.l))[72];
+  $('rv').textContent=st.r;$('dv').textContent=st.d;$('lv').textContent=st.l+' мин';
+  $('u').textContent=num(Math.min(1,st.r/CORES)*100)+'%';$('q').textContent=Math.max(0,st.r-CORES);$('q').className=st.r>CORES?'neg':'pos';$('m1').textContent=num(at[1],1);$('m15').textContent=num(at[3],1);
+  $('msg').textContent=!n?'Нагрузки нет.':`Серым показано настоящее число занятых и застрявших потоков: ${n}. Через минуту load за 1 мин дошёл только до ${num(at[1],1)}. ${st.d&&st.r<=CORES?`Процессора хватает всем, а load ${n>CORES?'выше числа ядер':'растёт'} из-за потоков, ждущих диск.`:st.r>CORES?`Процессора не хватает: ${st.r-CORES} потоков постоянно в очереди.`:'Ядер хватает, очереди нет.'}`;
+  const k=st.k,N=40,per=10,on=Array(N).fill(0);// всего работы на 16 полных отрезков из 40
+  for(let g=0;g<4;g++){let left=4;const width=Math.max(4,Math.round(10-(k-1)*6/9));for(let i=0;i<width;i++)on[g*per+i]=left/width}
+  const peak=Math.max(...on);
+  $('kv').textContent=k===1?'нет, ровный поток':k===10?'сильно':'частично';
+  $('burst').innerHTML=on.map(v=>`<i class="${v>.99?'hot':''}" style="height:${v*100}%"></i>`).join('');
+  $('bm').textContent=`Средняя загрузка за секунду всегда 40%. Самый занятый отрезок: ${num(peak*100)}%. ${peak>.99?'Четыре раза в секунду ядра заполнены целиком, и запросы, пришедшие в пачке, ждут друг друга.':'Запас есть в каждый момент.'}`;
+  const s=st.s/100,wall=30/(1-s);
+  $('sv').textContent=st.s+'%';$('sb').innerHTML=bar('Запросу нужно процессора','30 мс',[[30/150*100]])+bar('Прошло на часах',num(wall)+' мс',[[30/150*100],[(wall-30)/150*100,'hot']]);
+  $('sm').textContent=st.s?`Код не изменился, а запрос длится в ${num(1/(1-s),1)} раза дольше. Приложение видит те же 30 мс процессорного времени, поэтому его профиль выглядит здоровым.`:'Гипервизор отдаёт всё, что просят.';
+});
+const ro=new ResizeObserver(plot);ro.observe($('pl'));
+}</script></body></html>

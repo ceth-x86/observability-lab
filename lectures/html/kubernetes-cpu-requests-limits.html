@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>CPU requests и limits в Kubernetes</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как requests и limits из Kubernetes превращаются в cpu.weight и cpu.max. Читатель задаёт спрос, request и limit трём pod на узле с четырьмя ядрами и видит, кому сколько досталось и почему. Тёмно-зелёные полосы. CPU shares, cgroup v2, noisy neighbor, scheduling, overcommit.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.pods{display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.pods h3{margin:0 0 4px}.pods .ctl{margin-bottom:2px}.pods .ctl>b{margin:0;font-weight:500}
+</style></head><body>
+<header><div class="in">
+<h1>Request делит процессор, limit его отнимает</h1>
+<p>На узле четыре ядра и три pod. Спрос показывает, сколько процессора pod занял бы, если бы никто не мешал. Меняй request и limit и смотри, что получит каждый.</p>
+<div class="btn" data-k="p"><button data-v="calm">Узел свободен</button><button data-v="fight">Сосед разошёлся</button><button data-v="low">Request занижен</button><button data-v="lim">Лимит при пустом узле</button></div>
+<div class="bars" id="out" style="margin-top:20px"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="pods" id="pods"></div>
+</div></header>
+
+<section><div class="in">
+<h2>Два поля, два разных механизма</h2>
+<p>В описании pod они стоят рядом и измеряются одинаково, поэтому кажутся нижней и верхней границей одного и того же. Проследим, что с ними происходит на узле.</p>
+<pre><code>resources:
+  requests: { cpu: "500m" }   →  cpu.weight = 59          вес при дележе
+  limits:   { cpu: "1" }      →  cpu.max = 100000 100000  бюджет на период</code></pre>
+<h3>Request работает дважды</h3>
+<p>Первый раз при <strong>размещении</strong>. Планировщик Kubernetes складывает requests всех pod на узле и ищет, где осталось место. Настоящую загрузку он не смотрит. Узел, на котором всё заказано, но ничего не работает, для него полон. Узел, где pod с крошечными requests заняли все ядра, для него пуст.</p>
+<p>Второй раз на самом узле, где request становится <strong>весом</strong>. Вес ничего не резервирует. Пока ядра свободны, он вообще ни на что не влияет: бери сколько нужно. Когда готовых потоков больше, чем ядер, планировщик Linux делит время пропорционально весам.</p>
+<h3>Limit работает всегда</h3>
+<p>Limit превращается в квоту из <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cpu-throttling.html">прошлого урока</a>. Ему безразлично, свободен ли узел. Нажми «Лимит при пустом узле»: два ядра простаивают, а pod всё равно стоит на паузе.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как считается делёж</h2>
+<p>Возьмём «Сосед разошёлся». Спрос 2 + 1 + 6 ядер, а есть четыре. Веса пропорциональны requests: 2 к 1 к 1.</p>
+<ol>
+<li>Первый проход: 4 ядра в отношении 2:1:1 — это 2, 1 и 1.</li>
+<li>API просил 2 и получил 2. Очередь просила 1 и получила 1. Оба довольны.</li>
+<li>Отчёт просил 6, получил 1. Больше взять негде.</li>
+</ol>
+<p>Если бы API понадобилось только 0,5 ядра, оставшиеся 1,5 снова разделили бы между теми, кому не хватило. Неиспользованная доля не пропадает. Поэтому request — это <strong>гарантия на случай давки</strong>, а не потолок и не бронь. Сосед с аппетитом на шесть ядер никому не навредил, хотя лимита у него нет.</p>
+<p>Нажми «Request занижен», чтобы увидеть, как это ломается. API по-прежнему нужно 2 ядра, но заявлено 0,1. Пока узел был свободен, всё работало, и на заниженное число никто не обращал внимания. Стоило соседу разойтись, и API получил крохи. Виноват не сосед, а request, который не описывает реальную потребность.</p>
+<h3>Из request в вес</h3>
+<p>Сначала request переводят в старые «доли» (shares): 1 ядро — 1024. Затем доли переводят в <code>cpu.weight</code> со шкалой от 1 до 10 000, где 100 — значение по умолчанию. Долго применяли прямую пропорцию, и у неё был изъян: pod с request в целое ядро получал вес 39, меньше, чем обычный системный процесс с его сотней. В начале 2026 года проект Kubernetes описал новую формулу, по которой одному ядру соответствует ровно 100:</p>
+<div class="bars" id="wt"></div>
+<p>Перевод делает среда запуска контейнеров, а не kubelet, поэтому на узлах с разными её версиями один и тот же манифест может дать разные веса. Новая формула к тому же нелинейна: отношение весов уже не равно отношению requests. Симулятор выше для ясности считает веса пропорциональными.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Ставить ли limit</h2>
+<p>Для памяти ответ почти всегда «да». Для процессора спорят, и у обеих сторон есть доводы. Процессор — <strong>сжимаемый</strong> ресурс: если его не хватило, pod работает медленнее, но не умирает. Память сжать нельзя.</p>
+<div class="two"><div><h3>Без лимита</h3><p>Всплеск занимает свободные ядра, пауз нет, узел используется полнее. Защищают соседей честные requests. Но они должны стоять <em>у всех</em>, включая системные службы, иначе делёж идёт по неверным весам. И производительность начинает зависеть от соседства: в понедельник быстро, во вторник приехал тяжёлый сосед.</p></div>
+<div><h3>С лимитом</h3><p>Поведение предсказуемо и одинаково на любом узле, удобно считать деньги и сравнивать прогоны. Платишь паузами при всплесках и ядрами, которые простаивают рядом с ждущим pod.</p></div></div>
+<p>Разумный порядок такой. Request ставят по измеренной потребности под нагрузкой. Limit добавляют, когда важнее одинаковость, чем скорость, или когда арендаторам узла нельзя доверять. Если limit есть, следят за долей периодов с паузой.</p>
+<h3>Класс QoS здесь не помогает</h3>
+<p>Guaranteed, Burstable и BestEffort определяют, кого убьют при нехватке <em>памяти</em>. Сами по себе процессор они не распределяют, это делают веса и квоты. Особый случай — статическая политика CPU Manager: pod класса Guaranteed с целым числом ядер может получить их в исключительное пользование.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что выводить на дашборд</h2>
+<dl>
+<dt>Потребление к request</dt><dd>Если постоянно больше единицы, pod живёт в долг у соседей. В тихое время этого не заметно, в давку его урежут первым.</dd>
+<dt>Доля периодов с паузой</dt><dd>Единственный прямой признак, что мешает лимит. Потребление к лимиту его не заменит: пауза бывает и при 40%.</dd>
+<dt>CPU pressure контейнера</dt><dd>Файл <code>cpu.pressure</code> в cgroup показывает, сколько времени потоки ждали процессор. Он растёт и от нехватки веса, и от квоты, поэтому читают его вместе с предыдущей строкой: ожидание без пауз указывает на давку на узле.</dd>
+<dt>Сумма requests к ёмкости узла</dt><dd>Сколько ещё поместит планировщик. Рядом держат настоящую загрузку: большой разрыв означает, что requests выдуманы.</dd>
+</dl>
+<p class="sm">Источники: <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes, Resource Management</a>, <a href="https://www.kubernetes.io/blog/2026/01/30/new-cgroup-v1-to-v2-cpu-conversion-formula/">Kubernetes Blog, новая формула cpu.weight</a>, <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu">Linux, cgroup v2, CPU</a>, <a href="https://kubernetes.io/docs/tasks/administer-cluster/cpu-management-policies/">Kubernetes, CPU Management Policies</a>. Симулятор — модель установившегося дележа, без системных служб и вложенных групп.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Узел на 4 ядра. У A request 1 и лимита нет, у B request 3 и limit 3, оба хотят занять все четыре ядра. Сколько получит каждый? Потом B перестаёт работать. Что изменится для A? И что изменилось бы для B, если бы замолчал A?</p>
+<details><summary>Показать ответ</summary><p>В давке делёж идёт как 1:3, то есть A получает 1 ядро, B — 3, и это как раз его лимит. Когда B замолкает, A забирает все 4 ядра: request не потолок, а лимита у него нет. Если замолкает A, для B ничего не меняется: лимит держит его на трёх ядрах, и четвёртое простаивает.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const NM=['API','Очередь','Отчёт'],NODE=4;
+const P={calm:{q:[1,.5,1],d:[1.5,.5,1.5],l:[0,0,0]},fight:{q:[2,1,1],d:[2,1,6],l:[0,0,0]},low:{q:[.1,1,1],d:[2,1,6],l:[0,0,0]},lim:{q:[1,.5,.5],d:[3,.5,.5],l:[1,0,0]}};
+const st={p:'fight',last:'fight',q:[2,1,1],d:[2,1,6],l:[0,0,0]};
+// Делёж по весам: насытившиеся выбывают, остаток снова делится между остальными.
+self.share=(q,d,l,node)=>{const want=d.map((x,i)=>l[i]?Math.min(x,l[i]):x),got=q.map(()=>0);let left=node,act=want.map((w,i)=>i).filter(i=>want[i]>0);
+  while(act.length&&left>1e-9){const W=act.reduce((s,i)=>s+q[i],0),full=act.filter(i=>want[i]-got[i]<=left*q[i]/W+1e-9);
+    if(!full.length){act.forEach(i=>got[i]+=left*q[i]/W);left=0}else{let u=0;full.forEach(i=>{u+=want[i]-got[i];got[i]=want[i]});left-=u;act=act.filter(i=>!full.includes(i))}}
+  return{got,left}};
+$('pods').innerHTML=NM.map((n,i)=>`<div><h3>${n}</h3>${[['d','Спрос',0,8,.5],['q','Request',.1,4,.1],['l','Limit',0,8,.5]].map(([k,t,a,b,s])=>`<label class="ctl"><b>${t}: <span id="${k}${i}v"></span></b><input type="range" id="${k}${i}" min="${a}" max="${b}" step="${s}"></label>`).join('')}</div>`).join('');
+const c=x=>num(x,x%1?(Math.abs(x*10-Math.round(x*10))<1e-6?1:2):0);
+const go=ui(st,()=>{
+  if(st.p!==st.last&&P[st.p]){for(const k of 'qdl')st[k]=[...P[st.p][k]];st.last=st.p}
+  const {got,left}=share(st.q,st.d,st.l,NODE),sumQ=st.q.reduce((a,b)=>a+b);
+  for(const k of 'qdl')st[k].forEach((v,i)=>{$(k+i).value=v;$(k+i+'v').textContent=k==='l'&&!v?'нет':c(v)});
+  $('out').innerHTML=NM.map((n,i)=>bar(n,`получил ${c(got[i])} из ${c(st.d[i])}`,[[got[i]/8*100],[(st.d[i]-got[i])/8*100,'hot']])).join('')+bar('Свободно на узле',c(Math.max(0,left)),[[left/8*100,'dim']]);
+  const t=[];st.l.forEach((l,i)=>{if(l&&st.d[i]>l&&got[i]>=l-1e-6)t.push(`${NM[i]} упёрся в лимит ${c(l)}${left>.01?`, хотя на узле свободно ${c(left)}`:''}.`)});
+  st.d.forEach((d,i)=>{const w=st.l[i]?Math.min(d,st.l[i]):d;if(got[i]<w-.01)t.push(got[i]<=st.q[i]+.01?`${NM[i]} получил не больше своего request: на узле давка.`:`${NM[i]} взял больше request за счёт того, что не заняли другие.`)});
+  if(sumQ>NODE+1e-6)t.push(`Сумма requests ${c(sumQ)} больше узла: Kubernetes не разместил бы эти pod вместе.`);
+  $('msg').textContent=t.join(' ')||'Процессора хватило всем. Requests сейчас ни на что не влияют.';
+});
+$('pods').addEventListener('input',e=>{const [k,i]=e.target.id;st[k][+i]=+e.target.value;st.p=st.last='own';go()});
+self.oldW=s=>Math.floor(1+(s-2)*9999/262142);self.newW=s=>{const l=Math.log2(s);return Math.ceil(10**((l*l+125*l)/612-7/34)-1e-9)};
+$('wt').innerHTML=[['100m',102],['500m',512],['1 ядро',1024]].map(([n,s])=>bar(n+', старая формула',oldW(s),[[oldW(s)]])+bar(n+', новая формула',newW(s),[[newW(s),'hot']])).join('');
+}</script></body></html>
