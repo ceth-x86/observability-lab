@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Страницы и деления B+ дерева</title>
+<meta name="claude:search" content="Интерактивный урок на русском о B+ дереве: читатель вставляет ключи по порядку или вразброс и видит, как заполняются и делятся страницы, а затем считает, сколько байтов диска стоит одна маленькая запись. Кирпичная шапка с уровнями дерева. Fan-out, page split, fill factor, random I/O.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#8a2c17;--lime:#ffe0cf;--cor:#ffbf2e;--hot2:#ffd98a;--hm:#f3c5b4;--hl:#c4755f;--hs:#6f210f;--bg:light-dark(#fff,#180c08);--ink:light-dark(#26100a,#f9ede8);--mut:light-dark(#67524a,#c9aea4);--soft:light-dark(#fdf1eb,#2b1610);--line:light-dark(#dcc2b7,#5e4035);--acc:light-dark(#8a2c17,#ffb79c);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a2c17,#ffb79c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.tr3{display:grid;gap:14px;margin:16px 0}.tr3>div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.pg{display:grid;grid-template-columns:repeat(4,30px);gap:2px;padding:4px;border:1.5px solid var(--line);border-radius:6px}.pg i{font:600 14px/30px "Inter","Segoe UI",sans-serif;text-align:center;border-radius:3px;background:var(--acc);color:var(--g)}.pg .e{background:var(--soft)}.pg.in i:not(.e){background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--acc)}.pg.w{border-color:var(--cor);box-shadow:0 0 0 2px var(--cor)}
+@media(max-width:600px){.pg{grid-template-columns:repeat(4,23px)}.pg i{font-size:13px;line-height:26px}}
+</style></head><body>
+<header><div class="in">
+<h1>Чтобы добавить 40 байт, база переписывает страницу</h1>
+<p>Это B+ дерево, в страницу помещается четыре ключа. Вставляй ключи и следи, куда они попадают и какие страницы приходится записать. Потом смени порядок вставки и сравни.</p>
+<div class="btn" data-k="o"><button data-v="rnd">ключи вразброс</button><button data-v="seq">ключи по возрастанию</button></div>
+<div class="btn" style="margin-top:10px"><button id="nx" class="p">Вставить ключ</button><button id="mr">Вставить ещё 10</button><button id="rs">Сначала</button></div>
+<div class="tr3" id="tr"></div>
+<div class="figs"><div><b id="kc"></b><span>ключей в дереве</span></div><div><b id="pw"></b><span>страниц записано с начала</span></div><div><b id="sp"></b><span>делений</span></div><div><b id="fl"></b><span>заполнены листья</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Как устроен поиск</h2>
+<p>Диск читает страницами, значит, выгодно, чтобы каждое чтение отсеивало как можно больше. Двоичное дерево за одно чтение отбросило бы половину. В страницу на 8 KiB помещаются сотни ключей, и она отбрасывает всё, кроме одной сотой.</p>
+<p>В B+ дереве два вида страниц. <strong>Внутренние</strong> хранят только разделители и ссылки: «ключи до 40 — туда, от 40 до 90 — сюда». Сами данные лежат в <strong>листьях</strong>, и все листья на одной глубине. Листья связаны друг с другом, поэтому диапазон читают так: нашли начало и пошли вправо.</p>
+<label class="ctl"><b>Ссылок на странице: <span id="fv"></span></b><input type="range" min="50" max="500" step="50" data-r="f"></label>
+<div class="figs"><div><b id="l1"></b><span>уровней на миллион ключей</span></div><div><b id="l2"></b><span>уровней на миллиард</span></div><div><b id="l3"></b><span>памяти под все внутренние страницы при миллиарде ключей</span></div></div>
+<p>Верхние уровни маленькие и всегда лежат в памяти. Поэтому на практике поиск одного ключа стоит одно-два чтения с диска, и это число почти не меняется годами. Вот за что B+ дерево любят.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что происходит, когда места нет</h2>
+<p>Вставка находит нужный лист и дописывает ключ. Если лист полон, он делится: половина ключей переезжает в новую страницу, а в родителя добавляется разделитель. Родитель тоже может оказаться полным, тогда делится и он. Когда делится корень, над ним появляется новый, и дерево становится выше. Оно растёт вверх, поэтому глубина всех листьев всегда одинакова.</p>
+<p>При делении меняются как минимум три страницы: обе половины и родитель. Если сбой случится между их записью, дерево порвётся. Поэтому деление сначала описывают в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/wal-framing-torn-writes.html">журнале</a>.</p>
+<h3>Почему порядок ключей так важен</h3>
+<p>При вставке вразброс новый ключ попадает в случайный лист. После деления обе половины полупусты и постепенно дозаполняются, в среднем листья заняты примерно на 70%. При вставке по возрастанию всё идёт в самый правый лист. Если делить его пополам, левые половины навсегда останутся полупустыми. Поэтому многие базы замечают такую вставку и делят не пополам, а почти целиком: старый лист остаётся полным. На странице деление обычное, поэтому при возрастающих ключах видно именно 50%.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Сколько стоит одна запись</h2>
+<p>База не пишет на диск после каждой вставки. Она меняет страницы в памяти и сбрасывает грязные пачкой. Вопрос в том, на сколько разных страниц разлетелась пачка.</p>
+<div class="btn" data-k="w"><button data-v="rnd">ключи вразброс</button><button data-v="seq">ключи подряд</button></div>
+<div class="two" style="margin-top:14px"><label class="ctl"><b>Вставок в пачке: <span id="nv"></span></b><input type="range" min="0" max="8" data-r="n"></label>
+<label class="ctl"><b>Размер таблицы: <span id="gv"></span></b><input type="range" min="0" max="5" data-r="g"></label></div>
+<div class="figs"><div><b id="dp"></b><span>листьев по 8 KiB изменится</span></div><div><b id="us"></b><span>полезных данных, по 40 байт</span></div><div><b id="dw"></b><span>уйдёт на диск</span></div><div><b id="wa"></b><span>во столько раз больше</span></div></div>
+<p class="msg" id="wm" aria-live="polite"></p>
+<p>Пока таблица мала, на каждую страницу приходится много вставок, и цена делится. Когда таблица выросла, почти каждая вставка попадает на свою страницу. Ради 40 байт пишется 8192, это в 205 раз больше. Причём страницы лежат в разных местах диска, а чтобы изменить страницу, которой нет в памяти, её надо ещё и прочитать.</p>
+<h3>Почему телеметрия — плохой случай</h3>
+<p>Каждые 15 секунд приходит по одной точке от миллиона рядов. Если ключ — «ряд и время», то точки одного опроса разлетаются по миллиону разных мест дерева. Это худший вариант из возможных: ключи вразброс, поток постоянный, таблица больше памяти.</p>
+<p>Если ключ начать со времени, вставки станут последовательными, зато запрос «ряд 42 за сутки» соберёт свои точки с тысяч страниц. Проблема просто перешла к чтению. Выход — не менять страницы на месте вообще. Так работает <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-write-read-path.html">LSM-дерево</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Когда B+ дерево всё-таки лучше</h2>
+<ul>
+<li>Читают чаще, чем пишут, и задержка одного чтения должна быть предсказуемой.</li>
+<li>Данные обновляют на месте, а рабочий набор помещается в память.</li>
+<li>Нужны транзакции с блокировкой отдельных строк: у каждого ключа есть одно постоянное место, его легко заблокировать.</li>
+<li>Диск нельзя занимать фоновой работой. У B+ дерева нет компактификации, которая внезапно заберёт полосу.</li>
+</ul>
+<p>Поэтому настройки, пользователей и правила алертов хранят в PostgreSQL или SQLite, а сами метрики — нет.</p>
+<p class="sm">Источники: <a href="https://www.postgresql.org/docs/current/btree.html">PostgreSQL, B-Tree Indexes</a>, <a href="https://www.sqlite.org/fileformat2.html#b_tree_pages">SQLite, B-tree Pages</a>, A. Petrov, Database Internals, главы 2–4. Число изменённых страниц считается по формуле для случайного попадания: P · (1 − (1 − 1/P)ⁿ). Листья считаются заполненными на 70%. Внутренние страницы и журнал в расчёт не входят.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Таблицу событий с ключом UUIDv4 перевели на UUIDv7, где первые биты — время. Скорость вставки выросла в несколько раз, хотя размер ключа тот же. Почему? Что могло стать хуже?</p>
+<details><summary>Показать ответ</summary><p>UUIDv4 случаен, каждая вставка попадает на случайный лист: много грязных страниц и чтений с диска перед изменением. UUIDv7 растёт со временем, вставки идут в правый край, который всегда в памяти. На одну записанную страницу приходится много новых строк. Хуже может стать при параллельной записи: все потоки борются за один и тот же правый лист. А если старые события удаляют вразнобой, левые страницы остаются полупустыми, и новые ключи туда уже не попадут.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={o:'rnd',last:'rnd',k:14,f:200,n:4,g:3,w:'rnd'},C=4;
+const RN=(()=>{const a=Array.from({length:99},(_,i)=>i+1);let s=17;for(let i=98;i>0;i--){s=(s*1103515245+12345)%2147483648;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a})();
+// Дерево строится заново из первых k ключей, поэтому шаг назад и смена порядка не портят состояние.
+self.build=(o,k)=>{let root={l:1,k:[]},pw=0,sp=0,W=[],info='';const ins=(p,x)=>{if(p.l){p.k.push(x);p.k.sort((a,b)=>a-b);W.push(p);if(p.k.length<=C)return;const r={l:1,k:p.k.splice(Math.floor((C+1)/2))};W.push(r);sp++;return[r.k[0],r]}
+    let i=p.k.findIndex(q=>x<q);if(i<0)i=p.k.length;const s=ins(p.c[i],x);if(!s)return;p.k.splice(i,0,s[0]);p.c.splice(i+1,0,s[1]);W.push(p);if(p.k.length<=C)return;const m=2,up=p.k[m],r={k:p.k.splice(m+1),c:p.c.splice(m+1)};p.k.pop();W.push(r);sp++;return[up,r]};
+  for(let j=0;j<k;j++){W=[];const x=o==='seq'?j+1:RN[j],s=ins(root,x);if(s){root={k:[s[0]],c:[root,s[1]]};W.push(root)}W=[...new Set(W)];pw+=W.length;info=W.length===1?`Ключ ${x} поместился в свой лист. Записана одна страница.`:`Ключ ${x} не поместился. Лист разделился, изменились ${W.length} страницы.`}
+  return{root,pw,sp,W,info}};
+const by=b=>b>=1e9?num(b/1e9,1)+' GB':b>=1e6?num(b/1e6,1)+' MB':num(b/1e3,1)+' KB';
+const go=ui(st,()=>{
+  if(st.o!==st.last){st.last=st.o}
+  const t=build(st.o,st.k),L=[];let q=[t.root];while(q.length){L.push(q);q=q.flatMap(p=>p.c||[])}
+  $('tr').innerHTML=L.map(r=>`<div>${r.map(p=>`<div class="pg ${p.l?'':'in'} ${t.W.includes(p)?'w':''}">${Array.from({length:C},(_,i)=>`<i class="${p.k[i]?'':'e'}">${p.k[i]??''}</i>`).join('')}</div>`).join('')}</div>`).join('');
+  const lf=L.at(-1);$('kc').textContent=st.k;$('pw').textContent=t.pw;$('sp').textContent=t.sp;$('fl').textContent=num(st.k/(lf.length*C)*100)+'%';$('nx').disabled=st.k>=60;$('mr').disabled=st.k>=60;
+  $('msg').textContent=st.k?t.info+' Записанные страницы обведены.':'Дерево пустое: один лист, он же корень.';
+  const lv=N=>{let n=1,c=N/st.f;while(c>1){c/=st.f;n++}return n};$('fv').textContent=st.f;$('l1').textContent=lv(1e6);$('l2').textContent=lv(1e9);let inn=0,c=1e9/st.f;while(c>1){c/=st.f;inn+=Math.ceil(c)}$('l3').textContent=by(inn*8192);
+  const n=[1,10,100,1e3,1e4,1e5,1e6,1e7,1e8][st.n],G=[.01,.1,1,10,100,1000][st.g]*1e9,P=G/8192,rows=Math.floor(8192*.7/40),d=st.w==='seq'?Math.ceil(n/rows):P*(1-Math.exp(n*Math.log1p(-1/P)));
+  $('nv').textContent=num(n);$('gv').textContent=by(G);$('dp').textContent=num(d);$('us').textContent=by(n*40);$('dw').textContent=by(d*8192);const a=d*8192/(n*40);$('wa').textContent=num(a,a<10?1:0);$('wa').className=a>20?'neg':'pos';
+  $('wm').textContent=st.w==='seq'?(n<100?'Пачка меньше страницы, и страница пишется почти пустой. Собери пачку побольше.':'Вставки ложатся рядом, каждая страница заполняется целиком и пишется один раз.'):a>150?'Почти каждая вставка попала на свою страницу. Увеличение пачки не помогает, пока она мала по сравнению с таблицей.':'На одну страницу приходится несколько вставок, и её запись делится между ними.';
+});
+$('nx').addEventListener('click',()=>{st.k++;go()});$('mr').addEventListener('click',()=>{st.k=Math.min(60,st.k+10);go()});$('rs').addEventListener('click',()=>{st.k=0;go()});
+}</script></body></html>

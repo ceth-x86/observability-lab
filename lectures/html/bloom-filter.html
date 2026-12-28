@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Фильтр Блума</title>
+<meta name="claude:search" content="Интерактивный урок на русском о структуре, которая отвечает «точно нет» или «возможно, есть». Читатель добавляет ключи в 64 бита, проверяет чужие и ловит ложное срабатывание, затем подбирает число бит на ключ и видит, что будет при переполнении. Бирюзовая шапка с битовой картой. False positive, bits per key, SSTable, RocksDB.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#005566;--lime:#c9f4ef;--cor:#ff8f5e;--hot2:#ffc3a6;--hm:#b5dbe0;--hl:#4d8f9b;--hs:#004150;--bg:light-dark(#fff,#06171b);--ink:light-dark(#08201f,#e8f4f4);--mut:light-dark(#48605f,#a3bcc0);--soft:light-dark(#e9f6f6,#0c272d);--line:light-dark(#b3cdd1,#33545b);--acc:light-dark(#00647a,#8fdfe0);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#00647a,#8fdfe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.b64{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:3px;margin:14px 0}@media(max-width:600px){.b64{grid-template-columns:repeat(16,minmax(0,1fr))}}.b64 i{aspect-ratio:1;border-radius:3px;background:var(--soft);font:600 13px/1 ui-monospace,Menlo,Consolas,monospace;display:grid;place-items:center;color:var(--mut)}.b64 .o{background:var(--acc);color:var(--g)}.b64 .q{outline:3px solid var(--cor);outline-offset:0}
+</style></head><body>
+<header><div class="in">
+<h1>«Точно нет» за семь проверок и без чтения диска</h1>
+<p>В фильтре 64 бита. Добавленный ключ зажигает несколько из них. Чтобы проверить ключ, смотрят на его биты: если хоть один погашен, ключа точно не было. Добавь побольше ключей и найди чужой, который фильтр примет за своего.</p>
+<div class="b64" id="bt"></div>
+<div class="two"><div><div class="ctl"><b>Проверить ключ</b><div class="btn" id="qs"></div></div></div><div>
+<div class="btn"><button id="ad" class="p">Добавить ещё ключ</button><button id="rs">Очистить</button></div>
+<label class="ctl" style="margin-top:12px"><b>Битов на ключ зажигает, k: <span id="kv"></span></b><input type="range" min="1" max="8" data-r="k"></label></div></div>
+<div class="figs"><div><b id="nn"></b><span>ключей добавлено</span></div><div><b id="fi"></b><span>битов горит</span></div><div><b id="fp"></b><span>чужих ключей из 2000 принято за своих</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему ошибка только в одну сторону</h2>
+<p>Добавляя ключ, мы вычисляем от него k хешей, каждый указывает на бит, и все эти биты становятся единицами. Обратно в ноль их никто не переводит. Поэтому у добавленного ключа все биты обязаны гореть. Нашёлся ноль — ключа не было, без всяких «вероятно».</p>
+<p>А вот если горят все, это ещё не доказательство. Их могли зажечь другие ключи, каждый по одному. Это <strong>ложное срабатывание</strong>. Сам ключ фильтр не хранит, и проверить ему не по чему.</p>
+<p>Отсюда и способ применения: фильтр ставят перед дорогой проверкой. «Точно нет» избавляет от неё. «Возможно» — идём проверять по-настоящему, и ошибка стоит одного лишнего чтения, а не неверного ответа.</p>
+<h3>Почему нельзя удалить ключ</h3>
+<p>Погасишь его биты — погасишь и чужие, которые с ним совпали. После этого фильтр начнёт говорить «точно нет» о существующих ключах, и главная гарантия сломается. Для неизменяемых файлов это не помеха: файл удаляют вместе с фильтром. Есть варианты со счётчиками вместо битов, но они занимают в несколько раз больше.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Сколько битов нужно</h2>
+<p>Размер самого ключа не важен: хоть 8 байт, хоть 300. Важно только, сколько битов приходится на один ключ.</p>
+<div class="two"><label class="ctl"><b>Битов на ключ: <span id="bv"></span></b><input type="range" min="1" max="20" data-r="b"></label>
+<label class="ctl"><b>Ключей пришло от запланированного: <span id="ov"></span></b><input type="range" min="50" max="600" step="50" data-r="o"></label></div>
+<svg data-c id="ch" height="240" role="img" aria-label="Доля ложных срабатываний от числа битов на ключ"></svg>
+<div class="figs"><div><b id="ok"></b><span>лучшее число хешей</span></div><div><b id="pp"></b><span>ложных срабатываний</span></div><div><b id="me"></b><span>памяти на 100 млн ключей по плану</span></div><div><b id="hf"></b><span>битов горит</span></div></div>
+<p class="msg" id="pm" aria-live="polite"></p>
+<p>Первые биты дают больше всего. От 1 к 5 доля ошибок падает с 63 до 9%, а каждые следующие 4,8 бита уменьшают её ещё вдесятеро. Поэтому 10 бит и около 1% стали обычным выбором: RocksDB советует начинать с него.</p>
+<h3>Почему k не должно быть большим</h3>
+<p>Больше хешей — больше условий, которые должны совпасть случайно. Но каждый ключ при этом зажигает больше битов, и карта заполняется быстрее. Лучшее место между ними — когда горит ровно половина: в этой точке каждый бит несёт больше всего информации. Формула даёт k = 0,693 · (бит на ключ).</p>
+<h3>Переполнение незаметно</h3>
+<p>Фильтр рассчитан на определённое число ключей, но больше он примет без единой ошибки. Просто будет чаще отвечать «возможно». Поставь 300%. Работать всё продолжает, а пользы почти нет. Увидеть это можно, только если считать, как часто «возможно» оказывалось неправдой.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Где он стоит в базах</h2>
+<dl>
+<dt>LSM-деревья</dt><dd>Фильтр у каждого файла. Ключ, которого нет, иначе пришлось бы искать <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-write-read-path.html">во всех файлах</a>. При десяти файлах и 1% ошибок вместо десяти чтений в среднем выходит 0,1.</dd>
+<dt>Поиск в логах</dt><dd>Блок логов хранит фильтр по словам. Запрос слова <code>timeout</code> пропускает блоки, где его точно не было. VictoriaLogs делает так, и поэтому поиск редкого слова у неё быстрый, а частого — нет: фильтр пропустит почти все блоки.</dd>
+<dt>Новый ли это ряд</dt><dd>VictoriaMetrics ограничивает число уникальных рядов за час или сутки и проверяет «видели ли мы его» фильтром. Точное множество заняло бы намного больше памяти.</dd>
+</dl>
+<h3>Чего он не умеет</h3>
+<ul>
+<li>Диапазоны. «Есть ли ключи от 10 до 20» — это уже много отдельных вопросов.</li>
+<li>Поиск по части слова. Слово <code>timeout</code> хешируется целиком, и о <code>time</code> фильтр ничего не знает.</li>
+<li>Подсчёт. Он не скажет, сколько разных ключей добавлено. Для этого есть <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/hyperloglog.html">HyperLogLog</a>.</li>
+</ul>
+<p>И он бесполезен, если ключ обычно находится: «возможно, есть» всё равно ведёт к чтению. Фильтр окупается на промахах.</p>
+<p class="sm">Источники: B. H. Bloom, <a href="https://dl.acm.org/doi/10.1145/362686.362692">Space/Time Trade-offs in Hash Coding with Allowable Errors</a>, 1970, <a href="https://github.com/facebook/rocksdb/wiki/RocksDB-Bloom-Filter">RocksDB, Bloom Filter</a>, <a href="https://docs.victoriametrics.com/victorialogs/">VictoriaLogs</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/11_inverted_index_postings_sketches/probabilistic/bloom.go">лабораторная 11, bloom.go</a>. Доля ошибок на графике — формула (1 − e<sup>−kn/m</sup>)ᵏ. В лабораторной на 10 млн ключей она дала 1,004%, а измерили 0,993%.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>В LSM пять уровней. Фильтры решили уменьшить вдвое, с 10 до 5 бит на ключ, чтобы освободить память. Насколько подорожает поиск несуществующего ключа? А существующего, который лежит на последнем уровне?</p>
+<details><summary>Показать ответ</summary><p>Доля ошибок вырастает примерно с 1 до 9%. Поиск несуществующего: было 5 · 0,01 = 0,05 лишних чтений в среднем, стало 0,45, в девять раз больше. Поиск существующего: одно нужное чтение остаётся, а четыре уровня над ним добавляют 0,36 вместо 0,04. То есть было 1,04 чтения, стало 1,36, на треть больше. Решать надо по тому, каких запросов больше и помещались ли прежние фильтры в память целиком: если нет, меньшие могут даже ускорить работу.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const W=['cpu','mem','disk','net','http','grpc','redis','kafka','nginx','etcd','mysql','cron','auth','cart','mail','feed'],Q=['cpu','http','gpu','dns','ssh','ftp','smtp','ldap'];
+const fnv=(s,h)=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;h^=h>>>13;h=Math.imul(h,0x5bd1e995)>>>0;return(h^h>>>15)>>>0};
+self.pos=(s,k)=>{const a=fnv(s,2166136261),b=fnv(s,84696351)|1;return Array.from({length:k},(_,i)=>(a+i*(b>>>0))%64)};
+const st={n:9,k:3,q:'gpu',b:10,o:100};
+const go=ui(st,()=>{
+  const B=new Set(W.slice(0,st.n).flatMap(w=>pos(w,st.k))),p=pos(st.q,st.k),all=p.every(x=>B.has(x)),own=W.slice(0,st.n).includes(st.q);let f=0;for(let i=0;i<2000;i++)f+=pos('x'+i*7919,st.k).every(x=>B.has(x));
+  $('bt').innerHTML=Array.from({length:64},(_,i)=>`<i class="${B.has(i)?'o':''} ${p.includes(i)?'q':''}">${B.has(i)?1:0}</i>`).join('');
+  $('qs').innerHTML=Q.map(w=>`<button data-q="${w}" aria-pressed="${w===st.q}">${w}</button>`).join('');$('kv').textContent=st.k;$('nn').textContent=st.n;$('fi').textContent=num(B.size/64*100)+'%';$('fp').textContent=num(f/20,1)+'%';$('fp').className=f>200?'neg':'pos';$('ad').disabled=st.n>=W.length;
+  const z=p.filter(x=>!B.has(x)).length;
+  $('msg').textContent=all?(own?`Все биты ключа ${st.q} горят. Ответ «возможно, есть», и это правда: его добавляли.`:`Ложное срабатывание. Ключ ${st.q} не добавляли, но все его биты зажгли другие.`):`Погашенных битов: ${z}. Ключа ${st.q} точно не было, дальше искать незачем.`;
+  const F=b=>{const k=Math.max(1,Math.round(b*Math.LN2));return x=>(1-Math.exp(-k*x/b))**k},k=Math.max(1,Math.round(st.b*Math.LN2)),r=st.o/100,P=F(st.b)(r);
+  chart('ch',{log:1,x:[1,20],y:[1e-4,1],xt:[1,5,10,15,20],yt:[1e-4,1e-3,1e-2,1e-1,1],yf:v=>num(v*100,v<.001?2:v<.01?1:0)+'%',xf:v=>v+' бит',L:58,R:26,lines:[{p:Array.from({length:20},(_,i)=>[i+1,F(i+1)(r)])}],dots:[[st.b,Math.max(1e-4,P),'var(--cor)',7]]});
+  $('bv').textContent=st.b;$('ov').textContent=st.o+'%';$('ok').textContent=k;$('pp').textContent=num(P*100,P<.001?3:P<.1?2:0)+'%';$('pp').className=P>.1?'neg':'pos';$('me').textContent=num(st.b*1e8/8/1e6)+' MB';const fl=1-Math.exp(-k*r/st.b);$('hf').textContent=num(fl*100)+'%';
+  $('pm').textContent=r>1.4?`Ключей в ${num(r,1)} раза больше, чем рассчитывали. Горит ${num(fl*100)}% битов, и фильтр почти всегда отвечает «возможно».`:r<1?'Ключей меньше плана, фильтр точнее обещанного. Но память уже потрачена.':`При ${st.b} битах на ключ из ста напрасных чтений останется ${num(P*100,P<.1?2:0)}.`;
+});
+$('qs').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b){st.q=b.dataset.q;go();document.querySelector(`[data-q="${st.q}"]`).focus()}});
+$('ad').addEventListener('click',()=>{st.n++;go()});$('rs').addEventListener('click',()=>{st.n=0;go()});
+}</script></body></html>

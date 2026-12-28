@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Потери и ретрансмиты TCP</title>
+<meta name="claude:search" content="Интерактивный урок на русском о потере пакета: читатель выбирает, какой из десяти сегментов пропал, и видит, когда каждый дошёл и когда его отдали приложению. Затем меняет долю потерь и RTT и смотрит на потолок скорости. Синяя шапка с временной шкалой. Head-of-line blocking, SACK, RTO, TLP, повтор запроса.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#1240e0;--lime:#dfe7ff;--cor:#ff8a5c;--hot2:#ffc2a8;--hm:#c9d5ff;--hl:#7f98f5;--hs:#0d31b3;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1230,#eaeefb);--mut:light-dark(#4b5470,#a9b2cc);--soft:light-dark(#eef2ff,#141c36);--line:light-dark(#bcc6e2,#3b4566);--acc:light-dark(#1240e0,#a9bcff);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#1240e0,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.seg{display:grid;gap:5px;margin:14px 0}.seg button{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:8px;min-height:30px;padding:2px 6px;border:1.5px solid transparent;align-items:center;width:100%}.seg button[aria-pressed=true]{background:var(--soft);color:var(--ink)!important;border-color:var(--cor)}
+.seg u{position:relative;display:block;height:16px;text-decoration:none}.seg u i{position:absolute;inset-block:0;border-radius:3px;background:var(--acc)}.seg u .w{background:var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Потерялся один пакет, а ждут все остальные</h1>
+<p>Десять сегментов уходят подряд с интервалом 1 мс, путь туда и обратно занимает 40 мс. Нажми на сегмент, чтобы потерять его. Сравни потерю в начале и в самом конце.</p>
+<div class="seg" id="sg"></div>
+<p class="key"><span><i></i>в пути</span><span><i class="hot"></i>уже дошёл, но приложению не отдан, или потерян и ждёт повтора</span></p>
+<div class="figs"><div><b id="dt"></b><span>отправитель понял, что была потеря</span></div><div><b id="dn"></b><span>приложение получило все данные</span></div><div><b id="ho"></b><span>сегментов ждали чужой пропуск</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему получатель не отдаёт то, что уже пришло</h2>
+<p>TCP обещает приложению непрерывный поток байтов в исходном порядке. Если сегмента 3 нет, а 4–10 дошли, ядро хранит их у себя, но <code>read()</code> вернёт только то, что было до пропуска. Отдать байты с дыркой нельзя: приложение не узнает, что там дырка.</p>
+<p>Это <strong>head-of-line blocking</strong>: первый в очереди задерживает всех. Особенно он заметен, когда по одному соединению идут независимые запросы, как в HTTP/2. Потеря пакета одного запроса останавливает все. QUIC, на котором работает HTTP/3, ведёт порядок отдельно в каждом потоке и поэтому задерживает только пострадавший.</p>
+<p>Байты за пропуском не видны в <code>Recv-Q</code>: читать их пока нельзя. Поэтому пустая очередь приёма не исключает, что данные уже на машине.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Два способа узнать о потере</h2>
+<h3>Быстрый: подсказывают следующие сегменты</h3>
+<p>Получатель на каждый пришедший сегмент отвечает ACK. Если есть пропуск, он повторяет одно и то же: «жду байты сегмента 3», а в поле <strong>SACK</strong> добавляет «зато 4, 5 и 6 у меня». Три таких ответа убеждают отправителя, что сегмент потерян, а не просто задержался. Он отправляет его снова, не дожидаясь таймера. На это уходит чуть больше одного RTT.</p>
+<h3>Медленный: таймер</h3>
+<p>Если потерялся один из последних сегментов, подсказать некому: после него ничего не идёт. Остаётся ждать, пока истечёт <strong>RTO</strong>, таймер повторной отправки. Он считается из измеренного RTT и его разброса, но в Linux запас сверх RTT не меньше 200 мс. На пути в 40 мс это примерно 240 мс тишины. После каждой неудачи таймер удваивается.</p>
+<p>Поэтому короткие ответы страдают сильнее длинных. Ответ из трёх сегментов целиком состоит из «хвоста», и почти любая потеря в нём ведёт к таймеру. Современный Linux смягчает это: через время порядка двух RTT он посылает пробный сегмент (<strong>TLP</strong>), чтобы получить подсказку раньше. В модели из шапки TLP выключен, чтобы было видно, от чего он спасает.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Потеря ещё и снижает скорость</h2>
+<p>Классический TCP считает потерю признаком перегрузки и уменьшает число байтов, которые держит в пути. Потом осторожно наращивает его обратно. Чем длиннее путь, тем медленнее восстановление. Для простейшего варианта алгоритма выходит оценка потолка скорости одного соединения.</p>
+<div class="two"><label class="ctl"><b>Потери: <span id="pv"></span></b><input type="range" min="0" max="40" data-r="p"></label>
+<label class="ctl"><b>RTT: <span id="rv"></span></b><input type="range" min="1" max="200" data-r="r"></label></div>
+<div class="figs"><div><b id="mx"></b><span>потолок одного соединения</span></div><div><b id="wn"></b><span>сегментов в пути в среднем</span></div></div>
+<p class="msg" id="mm" aria-live="polite"></p>
+<p>Это оценка для Reno. CUBIC, который стоит в Linux по умолчанию, на длинных путях восстанавливается быстрее, а BBR вообще не считает одиночную потерю сигналом перегрузки. Но направление общее: одна и та же доля потерь почти незаметна внутри дата-центра и разрушительна между континентами.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Ретрансмит TCP и повтор запроса — разные вещи</h2>
+<dl>
+<dt>Ретрансмит</dt><dd>Те же байты того же соединения. Приложение о нём не знает, дубликат TCP отбросит сам. Безопасен всегда.</dd>
+<dt>Повтор запроса</dt><dd>Новая операция. Первая могла выполниться, просто ответ не дошёл. Повтор «создай заказ» создаст второй заказ, если сервер не умеет узнавать дубликаты по ключу.</dd>
+</dl>
+<p>Они ещё и мешают друг другу. Представь таймаут запроса 200 мс и потерю последнего сегмента. TCP повторил бы его через 240 мс, но приложение сдалось раньше, открыло новое соединение и отправило запрос заново. Сервер сделал двойную работу. Если так поступят все клиенты сразу, к потерям добавится перегрузка. Поэтому у повторов есть бюджет, пауза со случайной добавкой и ключ идемпотентности.</p>
+<h3>Что измерять</h3>
+<p>Доля ретрансмитов — это отношение скоростей двух счётчиков ядра:</p>
+<pre><code>rate(node_netstat_Tcp_RetransSegs[5m])
+  / rate(node_netstat_Tcp_OutSegs[5m])</code></pre>
+<p>Это среднее по узлу. Одно больное направление из ста в нём утонет, поэтому дальше идут в <code>ss -ti</code>, где у каждого соединения свои <code>retrans</code>, <code>rtt</code> и <code>rto</code>. И полезно смотреть на гистограмму задержек: горб около 200–250 мс выше обычного — почерк RTO.</p>
+<p class="sm">Источники: <a href="https://www.rfc-editor.org/rfc/rfc9293.html">RFC 9293</a>, <a href="https://www.rfc-editor.org/rfc/rfc5681.html">RFC 5681, Congestion Control</a>, <a href="https://www.rfc-editor.org/rfc/rfc6298.html">RFC 6298, RTO</a>, <a href="https://www.rfc-editor.org/rfc/rfc8985.html">RFC 8985, RACK-TLP</a>, <a href="https://docs.kernel.org/networking/snmp_counter.html">Linux, SNMP counters</a>. Потолок скорости — формула Mathis: MSS / RTT · 1,22 / √p, MSS 1460 байт.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>У внутреннего API p50 равен 3 мс, p99 — 6 мс, а p99,9 — 215 мс. Процессор и база спокойны, ответы короткие, по одному-два пакета. Какая гипотеза первая и чем её проверить?</p>
+<details><summary>Показать ответ</summary><p>Потеря хвостового сегмента и ожидание RTO: 200 мс запаса плюс несколько миллисекунд RTT дают как раз такую величину. Ответ короткий, поэтому подсказать о потере некому. Проверка: растёт ли в эти моменты <code>TcpExtTCPTimeouts</code> и доля ретрансмитов, есть ли <code>retrans</code> у соединений с конкретным узлом в <code>ss -ti</code>. Если счётчики стоят, гипотеза неверна, и стоит искать другую паузу такой же длины, например троттлинг процессора.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const N=10,RTT=40;
+const st={k:3,p:20,r:40};
+// Возвращает время прихода и время выдачи приложению для каждого сегмента.
+self.run=k=>{const a=[];for(let i=1;i<=N;i++)a.push(i+RTT/2);let det=null,fast=false;if(k){fast=N-k>=3;det=fast?k+3+RTT:k+RTT+200;a[k-1]=det+RTT/2}
+  let m=0;const d=a.map(x=>m=Math.max(m,x));return{a,d,det,fast,held:a.filter((x,i)=>d[i]>x).length}};
+const go=ui(st,()=>{
+  const q=run(st.k),mx=st.k&&!q.fast?290:100;
+  $('sg').innerHTML=q.a.map((x,i)=>{const n=i+1,s=n,l=n===st.k,pc=v=>v/mx*100;return `<button data-s="${n}" aria-pressed="${l}" aria-label="сегмент ${n}${l?', потерян':''}"><span>${n}</span><u>${l?`<i class="w" style="left:${pc(s)}%;width:${pc(q.det-s)}%"></i><i style="left:${pc(q.det)}%;width:${pc(RTT/2)}%"></i>`:`<i style="left:${pc(s)}%;width:${pc(RTT/2)}%"></i>${q.d[i]>x?`<i class="w" style="left:${pc(x)}%;width:${pc(q.d[i]-x)}%"></i>`:''}`}</u></button>`}).join('');
+  $('dt').textContent=st.k?q.det+' мс':'потерь нет';$('dn').textContent=q.d[N-1]+' мс';$('dn').className=st.k?'neg':'pos';$('ho').textContent=q.held;
+  $('msg').textContent=!st.k?'Потерь нет: последний сегмент пришёл через 30 мс.':q.fast?`Сегменты ${st.k+1}, ${st.k+2} и ${st.k+3} дошли и трижды подсказали о пропуске. Повтор ушёл примерно через RTT. Всё, что пришло после пропуска, лежало в ядре получателя.`:`После сегмента ${st.k} их слишком мало для трёх подсказок. Отправитель молчал до таймера, поэтому шкалу пришлось растянуть почти втрое.`;
+  const p=10**(-5+st.p/10),mbit=1460*8/(st.r/1000)*1.22/Math.sqrt(p)/1e6,pp=p*100;
+  $('pv').textContent=num(pp,pp<.01?4:pp<.1?3:pp<1?2:1)+'%';$('rv').textContent=st.r+' мс';$('mx').textContent=mbit>=1000?num(mbit/1000,1)+' Гбит/с':num(mbit,mbit<10?1:0)+' Мбит/с';$('wn').textContent=num(1.22/Math.sqrt(p));
+  $('mm').textContent=`При тех же потерях, но RTT 1 мс, потолок был бы ${num(mbit*st.r/1000,1)} Гбит/с. Расстояние умножает вред от потерь.`;
+});
+$('sg').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){const n=+b.dataset.s;st.k=st.k===n?0:n;go();document.querySelector(`[data-s="${n}"]`).focus()}});
+}</script></body></html>

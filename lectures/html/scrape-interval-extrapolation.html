@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Интервал опроса и экстраполяция</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, что теряется между опросами метрик и как Prometheus достраивает края окна. Читатель меняет интервал и фазу опроса и видит ложную картину периодической нагрузки, затем отключает точки в окне и следит за расчётом increase. Сливовая шапка с графиком. Aliasing, jitter, staleness, MetricsQL.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.pts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+</style></head><body>
+<header><div class="in">
+<h1>График ровный, а нагрузка скачет каждую минуту</h1>
+<p>Настоящая нагрузка: 10 запросов в секунду, и раз в минуту на 10 секунд она подскакивает до 100. Выбери, как часто Prometheus приходит за данными, и сдвинь момент опроса. Сравни, что видно через gauge и что через счётчик.</p>
+<svg data-c id="ch" height="250" role="img" aria-label="Настоящая нагрузка и то, что видно по опросам за 5 минут"></svg>
+<p class="key"><span><i class="dim"></i>настоящая нагрузка</span><span><i class="hot"></i>что увидит Prometheus</span></p>
+<div class="two" style="margin-top:14px"><div class="ctl"><b>Интервал опроса</b><div class="btn" data-k="i"><button data-v="5">5 с</button><button data-v="15">15 с</button><button data-v="30">30 с</button><button data-v="55">55 с</button><button data-v="60">60 с</button></div></div>
+<div class="ctl"><b>Тип метрики</b><div class="btn" data-k="k"><button data-v="g">gauge: нагрузка в этот миг</button><button data-v="c">counter: rate между точками</button></div></div></div>
+<label class="ctl"><b>Сдвиг опроса: <span id="fv"></span></b><input type="range" min="0" max="59" data-r="f"></label>
+<div class="figs"><div><b id="pk"></b><span>самый высокий пик на графике, на деле 100</span></div><div><b id="av"></b><span>среднее на графике, на деле 25</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Два разных способа ошибиться</h2>
+<h3>Gauge: случайный момент выдают за правду</h3>
+<p>Gauge — это мгновенный снимок. Между снимками может происходить что угодно. Если снимать раз в минуту процесс с периодом в минуту, каждый раз попадаешь в одну и ту же точку цикла. График получится ровным, а высота зависит только от того, повезло ли с фазой. При интервале 55 секунд ещё интереснее: точка каждый раз сползает на 5 секунд, и вместо минутных всплесков появляется медленная волна, которой в природе нет.</p>
+<p>Это <strong>aliasing</strong>, наложение: быстрое колебание притворяется медленным. То же бывает в кино, когда колёса машины крутятся назад.</p>
+<h3>Counter: ничего не потеряно, но всё размазано</h3>
+<p>Счётчик накапливает и между опросами, поэтому среднее остаётся верным при любом интервале. Теряется форма: 900 дополнительных запросов за 10 секунд и те же 900, растянутые на минуту, дают одинаковую разность. Ни одно окно <code>rate</code> не покажет подробностей мельче интервала опроса.</p>
+<p>Поэтому количества считают счётчиком, а пик, который важен сам по себе, источник должен запоминать сам. Например, отдавать максимум за интервал или гистограмму.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему increase() возвращает дробные запросы</h2>
+<p>Запрос <code>increase(x[1m])</code> спрашивает про 60 секунд. Но точки почти никогда не стоят ровно на границах окна. Ниже четыре точки. Отключай их и смотри, как Prometheus поступает с краями.</p>
+<div class="btn" data-k="v"><button data-v="1000">счётчик давно работает</button><button data-v="50">счётчик только начался</button></div>
+<div class="pts" id="pt" style="margin-top:12px"></div>
+<svg data-c id="ex" height="230" role="img" aria-label="Точки в окне 60 секунд и достроенные края"></svg>
+<div class="figs"><div><b id="ob"></b><span>прирост между крайними точками</span></div><div><b id="cv"></b><span>какой отрезок он теперь представляет</span></div><div><b id="in"></b><span><code>increase</code></span></div><div><b id="ra"></b><span><code>rate</code>, в секунду</span></div></div>
+<p class="msg" id="em" aria-live="polite" style="min-height:6.5em"></p>
+<h3>Правила, по которым он это делает</h3>
+<ol>
+<li>Считает прирост между первой и последней точкой с учётом <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/counter-rate-resets.html">сбросов</a>.</li>
+<li>Смотрит, далеко ли до края. Если меньше 1,1 среднего шага между точками, считает, что ряд продолжается, и тянет ту же скорость до самого края.</li>
+<li>Если дальше, предполагает, что ряд начался или закончился внутри окна, и добавляет только половину шага.</li>
+<li>Влево не заходит дальше места, где счётчик был бы равен нулю: отрицательным он не бывает.</li>
+</ol>
+<p>Без этого <code>rate</code> систематически занижал бы скорость. Прирост 900 собран за 45 секунд, а делить его пришлось бы на 60. Цена — оценка вместо точного счёта. Три настоящих события превращаются в 3,4. Для скорости это нестрашно, для счёта редких событий неприятно.</p>
+</div></section>
+
+<section><div class="in">
+<h2>В VictoriaMetrics иначе</h2>
+<p>MetricsQL края не достраивает. Вместо этого <code>rate</code> и <code>increase</code> учитывают последнюю точку <strong>до</strong> начала окна. Тогда прирост на левой границе не теряется, а целые события остаются целыми. Из-за этого один и тот же запрос в двух системах даёт немного разные числа, особенно на коротких окнах. Это не ошибка ни одной из них, а разные ответы на вопрос «что делать с краем».</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Пропуски и дрожание</h2>
+<dl>
+<dt>Опрос не удался</dt><dd>Точки нет, и это не ноль. Подставить ноль значит нарисовать сброс и ложный всплеск после него. Prometheus помечает конец ряда специальным маркером, и ряд перестаёт отдаваться сразу, а не через пять минут.</dd>
+<dt>Опрос опоздал</dt><dd>У точки записано реальное время, поэтому расчёт не страдает. Страдает тот, кто делит на настроенный интервал.</dd>
+<dt>В окно попала одна точка</dt><dd>Скорость посчитать не из чего, и <code>rate</code> не вернёт ничего. График станет пунктиром, а алерт на него замолчит.</dd>
+</dl>
+<h3>Три интервала, которые путают</h3>
+<dl>
+<dt><code>scrape_interval</code></dt><dd>Как часто появляются новые данные. Предел подробности.</dd>
+<dt>окно <code>[5m]</code></dt><dd>За какой срок усредняем. Шире — ровнее и медленнее реагирует.</dd>
+<dt><code>step</code> графика</dt><dd>Как часто пересчитываем формулу. Новых данных не создаёт: шаг в 1 секунду при опросе раз в 15 рисует те же точки плотнее.</dd>
+</dl>
+<p>Практическое правило: окно не меньше четырёх интервалов опроса. Тогда один-два пропуска ещё не оставят <code>rate</code> без данных. И шаг графика не больше окна, иначе между соседними окнами появятся промежутки, которые никто не увидит.</p>
+<p class="sm">Источники: <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/promql/functions.go">Prometheus v3.5.0, extrapolatedRate</a>, <a href="https://prometheus.io/docs/prometheus/latest/querying/basics/#staleness">Prometheus, Staleness</a>, <a href="https://docs.victoriametrics.com/victoriametrics/metricsql/">VictoriaMetrics, MetricsQL</a>. Расчёт краёв на странице повторяет код Prometheus для счётчика без сбросов.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Ошибка случается ровно один раз в час. Опрос каждые 15 секунд, алерт — <code>increase(errors_total[1m]) &gt;= 1</code>. Надёжно ли он сработает в Prometheus?</p>
+<details><summary>Показать ответ</summary><p>Чаще всего да, но полагаться нельзя. Если рост попал между двумя точками внутри окна, экстраполяция даст около 1,33, и порог пройден. Но окна соседних вычислений могут расположиться так, что рост окажется между последней точкой одного окна и первой точкой следующего, если шаг вычисления равен окну. Тогда его не увидит никто. А если счётчик появился сразу со значением 1, предыдущей точки нет вовсе, и прирост равен нулю. Надёжнее брать окно с запасом, условие <code>&gt; 0</code> и заранее создавать ряд с нулевым значением.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const st={i:60,k:'g',f:20,v:'1000',on:[1,1,1,1]},T=[5,20,35,50];
+const load=t=>((t%60)+60)%60<10?100:10,cum=t=>{const n=Math.floor(t/60),r=t-n*60;return n*1500+r*10+Math.min(r,10)*90};
+self.seen=(i,f,k)=>{const o=[];for(let t=f%i;t<=300;t+=i)o.push([t,k==='g'?load(t):t-i>=-60?(cum(t+60)-cum(t+60-i))/i:0]);return o};
+self.extra=(p,W=60)=>{if(p.length<2)return null;const n=p.length-1,d=p[n][1]-p[0][1],s=p[n][0]-p[0][0],a=s/n;let l=p[0][0],r=W-p[n][0];const L=l,R=r;if(l>=a*1.1)l=a/2;let z=false;if(d>0){const q=s*p[0][1]/d;if(q<l){l=q;z=true}}if(r>=a*1.1)r=a/2;return{d,s,l,r,L,R,z,inc:d*(s+l+r)/s}};
+const go=ui(st,()=>{
+  const o=seen(st.i,st.f,st.k),real=[];for(let t=0;t<=300;t++)real.push([t,load(t)],[t+.99,load(t)]);
+  const step=o.flatMap((q,j)=>j?[[o[j-1][0],q[1]],q]:[]);
+  $('fv').textContent=st.f+' с';
+  chart('ch',{x:[0,300],y:[0,110],xt:[0,60,120,180,240,300],yt:[0,50,100],xf:v=>v/60+' мин',lines:[{p:real,c:'var(--line)',w:2},{p:st.k==='g'?o:step,c:'var(--cor)'}],dots:o.map(q=>[q[0],q[1],'var(--cor)',4])});
+  const mx=Math.max(...o.map(q=>q[1])),av=o.reduce((a,q)=>a+q[1],0)/o.length;$('pk').textContent=num(mx);$('pk').className=mx>90?'pos':'neg';$('av').textContent=num(av);$('av').className=Math.abs(av-25)<4?'pos':'neg';
+  $('msg').textContent=st.k==='c'?(st.i<=5?'Счётчик с частым опросом показывает и форму, и среднее.':`Среднее верное при любом сдвиге, но всплеск размазан по ${st.i} секундам. Пик ${num(mx)} вместо 100.`):st.i===60?`Опрос всегда попадает в одну фазу минуты и видит ровные ${num(o[0][1])}. Подвинь сдвиг до 0–9 секунд, и график прыгнет до 100, хотя нагрузка та же.`:st.i===55?'Точка сползает по циклу, и минутные всплески превратились в редкие длинные. Такой волны не существует.':'Часть всплесков поймана, часть нет. Высота верная, а продолжительность и частота искажены.';
+  const base=+st.v,p=T.map((t,j)=>[t,base+j*300]).filter((_,j)=>st.on[j]),e=extra(p),top=base+1300,lo=Math.max(0,base-250);
+  $('pt').innerHTML=T.map((t,j)=>`<button data-p="${j}" aria-pressed="${!!st.on[j]}">${t} с: ${num(base+j*300)}</button>`).join('');
+  const sl=e?e.d/e.s:0;
+  chart('ex',{x:[0,60],y:[lo,top],xt:[0,15,30,45,60],yt:[lo,base+300,base+900],xf:v=>v+' с',L:56,lines:e?[{p:[p[0],p.at(-1)]},{p:[[p[0][0]-e.l,p[0][1]-sl*e.l],p[0]],c:'var(--cor)',d:1},{p:[p.at(-1),[p.at(-1)[0]+e.r,p.at(-1)[1]+sl*e.r]],c:'var(--cor)',d:1}]:[],dots:p.map(q=>[q[0],q[1],'var(--acc)',7])});
+  $('ob').textContent=e?num(e.d):'—';$('cv').textContent=e?num(e.s+e.l+e.r,1)+' с из 60':'—';$('in').textContent=e?num(e.inc,1):'нет';$('ra').textContent=e?num(e.inc/60,1):'нет';
+  const side=(n,l,L,z)=>z?`${n} счётчик дошёл бы до нуля через ${num(l,1)} с, дальше достраивать нельзя.`:l<L?`${n} до края ${L} с, это больше 1,1 шага. Добавлена только половина шага.`:`${n} до края ${L} с, это близко. Скорость продлена до края.`;
+  $('em').textContent=e?side('Слева',e.l,e.L,e.z)+' '+side('Справа',e.r,e.R):'Меньше двух точек: скорость не из чего считать, запрос вернёт пустоту.';
+});
+$('pt').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){const j=b.dataset.p;st.on[j]=st.on[j]?0:1;go();document.querySelector(`[data-p="${j}"]`).focus()}});
+}</script></body></html>

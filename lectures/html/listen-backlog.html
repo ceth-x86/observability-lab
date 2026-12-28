@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Очередь accept и backlog</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, что происходит с новыми соединениями, когда сервер не успевает вызывать accept(). Читатель задаёт всплеск, скорость приёма и размер backlog и видит заполнение очереди и число отброшенных SYN. Затем по шагам проходит рукопожатие. Синяя шапка с графиком. somaxconn, SYN queue, ListenOverflows.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#1240e0;--lime:#dfe7ff;--cor:#ff8a5c;--hot2:#ffc2a8;--hm:#c9d5ff;--hl:#7f98f5;--hs:#0d31b3;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1230,#eaeefb);--mut:light-dark(#4b5470,#a9b2cc);--soft:light-dark(#eef2ff,#141c36);--line:light-dark(#bcc6e2,#3b4566);--acc:light-dark(#1240e0,#a9bcff);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#1240e0,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.hs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}@media(max-width:600px){.hs{grid-template-columns:minmax(0,1fr)}}.hs div{border:1.5px solid var(--line);border-radius:6px;padding:12px;background:var(--bg)}.hs b{display:block}.hs .on{border-color:var(--acc);background:var(--acc);color:var(--bg)}
+</style></head><body>
+<header><div class="in">
+<h1>Соединение установлено, а сервер о нём не знает</h1>
+<p>Ядро завершает рукопожатие само и ставит готовое соединение в очередь. Приложение забирает его вызовом <code>accept()</code>. Задай всплеск подключений и посмотри, что изменит более длинная очередь, а что нет.</p>
+<div class="two"><div>
+<label class="ctl"><b>Подключений в секунду: <span id="av"></span></b><input type="range" min="200" max="3000" step="100" data-r="a"></label>
+<label class="ctl"><b>Сервер принимает: <span id="cv"></span></b><input type="range" min="200" max="3000" step="100" data-r="c"></label>
+<label class="ctl"><b>Длина всплеска: <span id="dv"></span></b><input type="range" min="0.5" max="5" step="0.5" data-r="d"></label>
+<div class="ctl"><b>Размер очереди</b><div class="btn" data-k="b"><button data-v="128">128</button><button data-v="512">512</button><button data-v="1024">1024</button><button data-v="4096">4096</button></div></div>
+</div><div><svg data-c id="ch" height="260" role="img" aria-label="Заполнение очереди accept"></svg></div></div>
+<div class="figs"><div><b id="mx"></b><span>самая длинная очередь</span></div><div><b id="wt"></b><span>наибольшее ожидание accept</span></div><div><b id="dr"></b><span>SYN отброшено</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Две очереди, а не одна</h2>
+<p>Пройди рукопожатие по шагам и следи, где в этот момент живёт соединение.</p>
+<div class="btn"><button id="bk">Назад</button><button id="nx" class="p">Дальше</button></div>
+<div class="hs" id="hs"></div>
+<p class="msg" id="hm" aria-live="polite" style="min-height:6em"></p>
+<p>Аргумент <code>backlog</code> у вызова <code>listen()</code> относится ко второй очереди, к готовым соединениям. Первую ограничивает <code>tcp_max_syn_backlog</code>. Это частая путаница: название похоже на «сколько рукопожатий может идти сразу», но с Linux 2.2 смысл другой.</p>
+<p>Есть ещё один потолок. Ядро молча урезает <code>backlog</code> до <code>net.core.somaxconn</code>. С версии 5.4 там 4096, раньше было 128. Программа просит 10 000, получает 128 и никакой ошибки не видит.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что чувствует клиент</h2>
+<p>Когда очередь полна, ядро выбрасывает новый SYN. Клиент не получает отказа, он не получает ничего. Его TCP считает пакет потерянным и повторяет через 1 секунду, затем ещё через 2, ещё через 4. Поэтому на графике задержек подключения появляются ступеньки около 1, 3 и 7 секунд. Их ни с чем не спутаешь.</p>
+<p>Есть и более тихий случай: места в очереди хватило, но соединение ждёт в ней. Для клиента <code>connect()</code> уже прошёл успешно, он отправил запрос и ждёт ответа. Байты приняло ядро сервера. А приложение начнёт отсчитывать время только после <code>accept()</code>. В его метриках запрос занял 5 мс, у клиента — 700 мс, и оба правы. Ожидание попало в щель между двумя границами измерения.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Большая очередь — это время, а не скорость</h2>
+<p>Посчитай на примере из шапки. Если каждую секунду приходит на 500 соединений больше, чем сервер принимает, очередь на 1000 мест заполнится за две секунды. Очередь на 4000 — за восемь. Потом потери начнутся всё равно.</p>
+<dl>
+<dt>Помогает, когда</dt><dd>всплеск короткий, а в среднем сервер успевает. Например, все агенты переподключились после перезапуска.</dd>
+<dt>Не помогает, когда</dt><dd>сервер принимает медленнее, чем приходят, постоянно. Тогда нужны ещё потоки <code>accept</code>, ещё экземпляры или меньше новых соединений: пул и keep-alive.</dd>
+<dt>Вредит, когда</dt><dd>соединения стоят в очереди дольше таймаута клиента. Клиент уже ушёл, а сервер честно обрабатывает его запрос. Работа выброшена, а живые ждут за мёртвыми.</dd>
+</dl>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как это увидеть</h2>
+<pre><code>$ ss -ltn
+State   Recv-Q  Send-Q  Local Address:Port
+LISTEN  129     128     0.0.0.0:8080
+
+$ nstat -az TcpExtListenOverflows TcpExtListenDrops</code></pre>
+<p>Для <code>LISTEN</code> колонки меняют смысл. <code>Recv-Q</code> — сколько готовых соединений ждёт <code>accept()</code>. <code>Send-Q</code> — предел очереди. Здесь ждёт 129 при пределе 128, и это не ошибка: ядро сравнивает «больше предела», поэтому помещается на одно больше.</p>
+<p><code>Recv-Q</code> — снимок, короткий всплеск он пропустит. А <code>ListenOverflows</code> — накопленный счётчик, он не забывает. Правда, он один на всё сетевое пространство имён и не скажет, какой порт переполнился. Поэтому алерт ставят на рост счётчика, а виновника ищут через <code>ss</code>. <code>ListenDrops</code> растёт вместе с ним, но ещё и по другим причинам, например при нехватке памяти.</p>
+<p class="sm">Источники: <a href="https://man7.org/linux/man-pages/man2/listen.2.html">listen(2)</a>, <a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a>, <a href="https://docs.kernel.org/networking/snmp_counter.html">Linux, SNMP counters: ListenOverflows</a>, <a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a>. Поведение «SYN отбрасывается» описано для ядер 4.10 и новее. Модель в шапке не учитывает повторы SYN, в жизни они добавят вторую волну.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>После выката новой версии у клиентов появились подключения длительностью ровно около секунды. На сервере p99 обработки прежний, процессор загружен на 40%. <code>ListenOverflows</code> растёт. Коллега предлагает поднять <code>somaxconn</code> с 4096 до 65535. Что ты проверишь сначала?</p>
+<details><summary>Показать ответ</summary><p>Какой предел действует на самом деле: <code>Send-Q</code> в <code>ss -ltn</code>. Действует меньшее из <code>backlog</code> программы и <code>somaxconn</code>, и если новая версия стала передавать в <code>listen()</code> маленькое число, менять <code>somaxconn</code> бесполезно. Затем почему медленно вызывают <code>accept()</code>: например, поток, который принимает соединения, теперь делает лишнюю работу вроде TLS или обращения к диску. При загрузке 40% процессора хватает, значит, <code>accept</code> чего-то ждёт. Большая очередь только спрячет это и превратит потери в ожидание.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const st={a:2000,c:1000,d:2,b:'512',s:1};
+self.sim=(a,c,d,b)=>{const o=[];let q=0,m=0,dr=0;const dt=.01;for(let i=0;i<=800;i++){o.push([i*dt,q]);q+=(i*dt<d?a:c*.3)*dt;q=Math.max(0,q-c*dt);if(q>b){dr+=q-b;q=b}m=Math.max(m,q)}return{o,m,dr}};
+const H=[['Клиент','Ядро сервера','Приложение'],[[1,0,0],'Клиент отправил SYN. Он ждёт ответа и, если его нет, повторит через секунду.'],[[0,1,0],'Ядро ответило SYN-ACK и запомнило незавершённое рукопожатие в SYN queue. Приложение не участвует. При атаке, когда очередь переполняется, ядро может вообще ничего не хранить, а зашифровать нужное в номере последовательности. Это SYN cookies.'],[[1,1,0],'Пришёл последний ACK. Соединение готово, ядро переносит его в accept queue. У клиента connect() уже вернул успех, он может слать запрос.'],[[0,0,1],'Приложение вызвало accept() и получило сокет. Только теперь оно узнало о клиенте и может начать измерять время.']];
+const go=ui(st,()=>{
+  const b=+st.b,q=sim(st.a,st.c,st.d,b),top=Math.max(b,q.m)*1.1;
+  $('av').textContent=num(st.a);$('cv').textContent=num(st.c)+' в секунду';$('dv').textContent=num(st.d,1)+' с';
+  chart('ch',{x:[0,8],y:[0,top],xt:[0,2,4,6,8],yt:[0,b],xf:v=>v+' с',lines:[{p:q.o.filter((_,i)=>i%4===0)}],bands:[[0,st.d]]});
+  $('mx').textContent=num(q.m);$('wt').textContent=num(q.m/st.c*1000)+' мс';$('dr').textContent=num(q.dr);$('dr').className=q.dr>=1?'neg':'pos';
+  $('msg').textContent=st.a<=st.c?'Сервер успевает, очередь почти пуста. Её размер ни на что не влияет.':q.dr>=1?`Каждую секунду прибывает на ${num(st.a-st.c)} больше, чем принимают. Очередь заполнилась примерно за ${num(b/(st.a-st.c),2)} с, дальше SYN выбрасывают.`:'Очередь пережила всплеск и рассосалась. Потерь нет, но последние в ней ждали заметное время.';
+  $('hs').innerHTML=H[0].map((n,i)=>`<div class="${H[st.s][0][i]?'on':''}"><b>${n}</b>${[['ждёт','шлёт SYN','ждёт SYN-ACK','соединение есть','шлёт запрос'],['','порт слушает','SYN queue: +1','accept queue: +1','accept queue: −1'],['','ничего не знает','ничего не знает','ничего не знает','получило сокет']][i][st.s]}</div>`).join('');
+  $('hm').textContent=H[st.s][1];$('bk').disabled=st.s===1;$('nx').disabled=st.s===4;
+});
+$('bk').addEventListener('click',()=>{st.s=Math.max(1,st.s-1);go()});$('nx').addEventListener('click',()=>{st.s=Math.min(4,st.s+1);go()});
+}</script></body></html>

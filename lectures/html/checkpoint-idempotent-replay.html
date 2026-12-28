@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Контрольная точка и replay</title>
+<meta name="claude:search" content="Интерактивный урок на русском о восстановлении по журналу: читатель применяет записи одну за другой, прерывает восстановление новым сбоем и видит, как без номеров LSN изменения применяются дважды. Затем ломает порядок шагов контрольной точки и считает время старта. Тёмная шапка с журналом. Idempotent replay, checkpoint, RTO, ARIES.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#24272b;--lime:#d8f36a;--cor:#ff6f59;--hot2:#ffab9d;--hm:#c3c8cf;--hl:#676d76;--hs:#17191c;--bg:light-dark(#fff,#121416);--ink:light-dark(#15171a,#eef0ec);--mut:light-dark(#53575c,#aeb3ba);--soft:light-dark(#f1f2ee,#1d2023);--line:light-dark(#c5c8c0,#474c52);--acc:light-dark(#4b5c00,#d8f36a);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#4b5c00,#d8f36a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.log{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0}.log div{border:1.5px solid var(--line);border-radius:6px;padding:8px;text-align:center;font-size:14px;line-height:1.3}.log b{display:block;font-size:20px}.log .on{background:var(--acc);color:var(--g);border-color:var(--acc)}.log .sk{background:var(--soft);color:var(--mut)}.log .cur{outline:3px solid var(--cor);outline-offset:2px}
+.steps{display:grid;gap:6px;margin:14px 0;counter-reset:s}.steps div{padding:9px 14px;border-radius:6px;border:1.5px solid var(--line);background:var(--bg)}.steps .d{background:var(--acc);color:var(--bg);border-color:var(--acc)}.steps .b{border:0;padding:2px 0;color:var(--bad);font-weight:700;background:none}
+</style></head><body>
+<header><div class="in">
+<h1>Сбой во время восстановления после сбоя</h1>
+<p>На счёте должно быть 40. В журнале пять записей. Страница с данными перед сбоем успела попасть на диск со значением 15, в ней уже учтены первые две. Но журнал об этом не знает и начнёт с начала. Применяй записи по одной, а потом прерви восстановление на середине.</p>
+<div class="btn" data-k="l"><button data-v="1">страница помнит номер последней записи</button><button data-v="0">просто применяем всё подряд</button></div>
+<div class="log" id="lg"></div>
+<div class="btn"><button id="nx" class="p">Применить следующую</button><button id="cr">Снова сбой</button><button id="rs">Начать заново</button></div>
+<div class="figs"><div><b id="va"></b><span>значение на странице, нужно 40</span></div><div><b id="ls"></b><span>номер последней применённой записи на странице</span></div><div><b id="cn"></b><span>раз начинали восстановление</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему нельзя просто запомнить, где остановились</h2>
+<p>Напрашивается идея: записывать рядом «применил до записи 3». Но страница и эта отметка — два разных места на диске. Сбой может случиться между ними. Если сначала сохранить страницу, запись применится дважды. Если сначала отметку, не применится ни разу. Поменять порядок не помогает, это просто другая ошибка.</p>
+<p>Поэтому поступают иначе: разрешают применять запись сколько угодно раз, но делают так, чтобы повтор ничего не менял. Это свойство называется <strong>идемпотентностью</strong>. Есть два способа.</p>
+<dl>
+<dt>Записывать результат, а не действие</dt><dd>«Значение стало 35», а не «прибавить 20». Повторить присваивание можно сто раз. Работает, если записи применяются по порядку с начала до конца.</dd>
+<dt>Нумеровать записи</dt><dd>Каждая получает растущий номер, <strong>LSN</strong>. Страница хранит номер последней учтённой записи <em>внутри себя</em>, поэтому номер и данные попадают на диск вместе. При восстановлении всё с номером не больше этого пропускают.</dd>
+</dl>
+<p>Обрати внимание на слово «вместе». Номер на странице спасает только потому, что не может разойтись с её содержимым. А если страница записалась наполовину, это заметит её собственная <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/wal-framing-torn-writes.html">контрольная сумма</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Контрольная точка: сколько журнала ещё нужно</h2>
+<p>Без уборки журнал рос бы вечно, а старт занимал бы часы. <strong>Контрольная точка</strong> отвечает на вопрос: какая часть журнала больше не нужна, потому что её содержание точно лежит в основных файлах? Порядок шагов здесь важнее самих шагов. Выбери порядок и момент сбоя.</p>
+<div class="btn" data-k="o"><button data-v="a">правильный порядок</button><button data-v="b">отметка раньше fsync</button><button data-v="c">сначала удалить журнал</button></div>
+<label class="ctl" style="margin-top:14px"><b>Сбой после шага: <span id="kv"></span></b><input type="range" min="0" max="4" data-r="k"></label>
+<div class="steps" id="sp"></div>
+<p class="msg" id="om" aria-live="polite"></p>
+<p>Правило одно: <strong>удалять старое можно только тогда, когда новое уже надёжно</strong>. Оно встречается всюду: при замене файла через переименование, при <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-tombstones-recovery.html">компактификации LSM</a>, при переносе данных между системами.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как часто её делать</h2>
+<p>Частые контрольные точки дают быстрый старт, но заставляют чаще сбрасывать страницы. Редкие экономят диск в работе и расплачиваются при старте.</p>
+<div class="two"><label class="ctl"><b>В журнал пишется: <span id="wv"></span></b><input type="range" min="1" max="50" data-r="w"></label>
+<label class="ctl"><b>Контрольная точка раз в <span id="iv"></span></b><input type="range" min="5" max="240" step="5" data-r="i"></label></div>
+<div class="figs"><div><b id="sz"></b><span>журнала накопится перед точкой</span></div><div><b id="rt"></b><span>читать его при старте в худшем случае, если replay идёт 100 MB/с</span></div></div>
+<p class="msg" id="rm" aria-live="polite"></p>
+<p>Есть ещё одно неудобство: если сбрасывать всё разом, диск на минуту занят, и <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/group-commit-durability.html"><code>fsync</code> журнала</a> встаёт в ту же очередь. На графике видны ровные зубцы задержки с периодом контрольной точки. Поэтому базы растягивают сброс на весь интервал.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>В Prometheus точка устроена необычно</h2>
+<p>Свежие данные Prometheus держит в памяти, и раз в два часа старая часть уходит в готовый блок на диске. После этого образцы из журнала уже не нужны, но нужны записи о <em>рядах</em>: «ряд 4812 — это <code>http_requests_total{job="api"}</code>». Новые сегменты ссылаются на номер 4812, и без старой записи он ничего не значит.</p>
+<p>Поэтому контрольная точка Prometheus — это сжатая копия самого журнала. Берутся старшие две трети сегментов, из них переписываются только ещё живые ряды и ещё нужные образцы, результат кладётся в каталог <code>checkpoint.N</code>, а исходные сегменты удаляются. Восстановление читает сначала каталог, потом оставшиеся сегменты.</p>
+<p>Роль LSN тут играет время: образцы старше последнего готового блока при чтении журнала пропускаются. А долгий старт Prometheus — это именно чтение журнала. Растёт он вместе с числом рядов, особенно если их часто создают заново, и на графике памяти выглядит как крутой подъём сразу после перезапуска.</p>
+<p class="sm">Источники: <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/wlog/checkpoint.go">Prometheus v3.5.0, checkpoint.go</a>, <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/head.go">head.go</a>, <a href="https://www.sqlite.org/wal.html#ckpt">SQLite, Checkpointing</a>, C. Mohan et al., ARIES, ACM TODS, 1992. Скорость чтения журнала 100 MB/с взята для примера.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Журнал хранит записи вида «увеличить счётчик ошибок на 1». Номеров на страницах нет, но программист уверяет: «мы сохраняем снимок всех счётчиков в новый файл, делаем fsync, переименовываем его поверх старого и только потом удаляем журнал». Может ли ошибка посчитаться дважды?</p>
+<details><summary>Показать ответ</summary><p>Да. Сбой между переименованием и удалением журнала оставит новый снимок и старый журнал. При старте все его записи применятся поверх снимка, который их уже содержит. Порядок шагов верный, поэтому ничего не потеряется, но действие «прибавить» не идемпотентно. Достаточно записать в сам снимок номер последней учтённой записи: он попадёт на диск вместе с данными, и повторное чтение начнётся с нужного места.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const LOG=[10,5,20,1,4],st={l:'1',p:0,v:15,s:2,n:1,h:[],m:'',o:'a',k:2,w:10,i:120,last:'1'};
+const O={a:['Записать грязные страницы','fsync файлов данных','Записать отметку «журнал нужен с этого места»','Удалить старые сегменты'],b:['Записать грязные страницы','Записать отметку «журнал нужен с этого места»','fsync файлов данных','Удалить старые сегменты'],c:['Удалить старые сегменты','Записать грязные страницы','fsync файлов данных','Записать отметку «журнал нужен с этого места»']};
+const S={a:['Ничего не началось. Весь журнал на месте, старт будет обычным.','Страницы, возможно, ещё в кеше и пропали. Не страшно: отметки нет, журнал прочитают с прежнего места.','Данные надёжны, но отметки нет. Журнал прочитают зря, номера записей не дадут применить их дважды.','Отметка стоит, старые сегменты ещё лежат. Они лишние, их удалят при следующем старте.','Всё закончено. Старт прочитает только новый хвост.'],
+b:['Ничего не началось. Всё в порядке.','Страницы, возможно, пропали, но отметки ещё нет. Журнал прочитают с прежнего места.','Потеря данных. Отметка уверяет, что старый журнал не нужен, а страницы не дошли до диска. Восстановление начнёт читать слишком поздно.','Успели: и данные, и отметка на диске.','Всё закончено. Ошибка проявится только при сбое в узком окне, поэтому тесты её обычно не ловят.'],
+c:['Ничего не началось. Всё в порядке.','Потеря данных. Журнала уже нет, а страницы ещё в памяти. Восстанавливать не из чего.','Потеря данных. Страницы записаны в кеш ядра, но не на диск, а журнал удалён.','Данные надёжны, окно опасности закрылось.','Всё закончено, в этот раз повезло.']};
+const LOSS={a:[],b:[2],c:[1,2]};
+const reset=()=>{st.p=0;st.v=15;st.s=2;st.n=1;st.h=[];st.m='Первая запись уже учтена на странице. Посмотри, что с ней сделает выбранный способ.'};reset();
+const go=ui(st,()=>{
+  if(st.l!==st.last){st.last=st.l;reset()}
+  $('lg').innerHTML=LOG.map((d,i)=>`<div class="${st.h[i]===1?'on':st.h[i]===2?'sk':''} ${i===st.p?'cur':''}">запись ${i+1}<b>+${d}</b>${st.h[i]===1?'применена':st.h[i]===2?'пропущена':'ждёт'}</div>`).join('');
+  $('va').textContent=st.v;$('va').className=st.v>40||(st.p>4&&st.v!==40)?'neg':st.v===40?'pos':'';$('ls').textContent=st.l==='1'?st.s:'нет';$('cn').textContent=st.n;$('nx').disabled=st.p>4;$('cr').disabled=st.p===0;
+  $('msg').textContent=st.p>4?(st.v===40?'Журнал прочитан, на странице ровно 40. Попробуй прервать восстановление: результат не изменится.':`Журнал прочитан, но на странице ${st.v} вместо 40. Часть записей учтена дважды, и никакой ошибки программа не увидела.`):st.m;
+  $('kv').textContent=st.k===0?'ни одного':st.k;$('sp').innerHTML=O[st.o].map((t,i)=>`${i===st.k?'<div class="b">сбой</div>':''}<div class="${i<st.k?'d':''}">${i+1}. ${t}</div>`).join('')+(st.k===4?'<div class="b">сбой</div>':'');
+  $('om').textContent=S[st.o][st.k];$('om').className='msg '+(LOSS[st.o].includes(st.k)?'neg':'');
+  const mb=st.w*st.i*60;$('wv').textContent=st.w+' MB/с';$('iv').textContent=st.i<60?st.i+' мин':num(st.i/60,st.i%60?1:0)+' ч';$('sz').textContent=num(mb/1000,1)+' GB';const s=mb/100;$('rt').textContent=s<90?num(s)+' с':num(s/60,1)+' мин';$('rt').className=s>300?'neg':'pos';
+  $('rm').textContent=s>300?'Старт дольше пяти минут. Если проверка живости убьёт процесс раньше, он начнёт чтение сначала и не запустится никогда.':'Старт быстрый. Проверь, не слишком ли часто при этом сбрасываются страницы.';
+});
+$('nx').addEventListener('click',()=>{const i=st.p,d=LOG[i];if(st.l==='1'&&i+1<=st.s){st.h[i]=2;st.m=`Номер ${i+1} не больше ${st.s}, который хранит страница. Запись пропущена.`}else{st.v+=d;st.h[i]=1;if(st.l==='1')st.s=i+1;st.m=st.l==='1'?`Номер ${i+1} больше сохранённого. Применили, вместе со значением обновили номер.`:`Прибавили ${d}. Была ли она учтена раньше, узнать неоткуда.`}st.p++;go()});
+$('cr').addEventListener('click',()=>{st.p=0;st.h=[];st.n++;st.m=`Сбой. Страница со значением ${st.v} успела попасть на диск, а место в журнале забыто. Читаем с начала.`;go()});
+$('rs').addEventListener('click',()=>{reset();go()});
+}</script></body></html>

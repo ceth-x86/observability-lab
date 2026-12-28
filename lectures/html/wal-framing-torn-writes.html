@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Кадры и контрольные суммы WAL</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как журнал упреждающей записи переживает обрыв посреди записи. Читатель обрезает файл журнала или портит любой байт и видит, как восстановление сверяет длину и CRC32C и где останавливается. Тёмная шапка с байтами журнала. Write-ahead log, torn write, append-only, сегменты Prometheus.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#24272b;--lime:#d8f36a;--cor:#ff6f59;--hot2:#ffab9d;--hm:#c3c8cf;--hl:#676d76;--hs:#17191c;--bg:light-dark(#fff,#121416);--ink:light-dark(#15171a,#eef0ec);--mut:light-dark(#53575c,#aeb3ba);--soft:light-dark(#f1f2ee,#1d2023);--line:light-dark(#c5c8c0,#474c52);--acc:light-dark(#4b5c00,#d8f36a);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#4b5c00,#d8f36a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.by{display:flex;flex-wrap:wrap;gap:10px 14px;margin:16px 0}.fr{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border:1.5px solid var(--line);border-radius:6px;max-width:100%}.fr.ok{border-color:var(--acc)}.fr.no{border-color:var(--cor)}
+.fr button{min-height:0;width:29px;height:38px;padding:0;border:0;border-radius:3px;text-align:center;font:600 13px ui-monospace,Menlo,Consolas,monospace;background:var(--soft);color:var(--ink)}.fr .l{background:#4f6472}.fr .t{background:#3f4f3a}.fr .c{background:#574a68}.fr .x{background:var(--cor);color:#1b0d05}.fr .z{background:none;border:1.5px dashed var(--line);color:var(--mut)}
+.fr b{flex-basis:100%;font-size:14px;font-weight:600}
+</style></head><body>
+<header><div class="in">
+<h1>Питание пропало посреди записи. Где кончаются настоящие данные?</h1>
+<p>Перед тобой журнал из четырёх записей, каждая клетка — байт. Нажми на любой байт, чтобы испортить его, или обрежь файл ползунком. Контрольные суммы настоящие, их пересчитывает страница, и восстановление останавливается там же, где остановилась бы программа.</p>
+<label class="ctl"><b>На диск успело попасть байтов: <span id="cv"></span></b><input type="range" min="0" max="49" data-r="c"></label>
+<div class="by" id="by"></div>
+<p class="key"><span><i style="background:#4f6472"></i>длина</span><span><i style="background:#3f4f3a"></i>тип</span><span><i style="background:#574a68"></i>CRC32C</span><span><i class="hot"></i>испорченный байт</span></p>
+<div class="btn" style="margin-top:14px"><button id="rs">Починить всё</button><button id="g1">Обрыв в заголовке</button><button id="g2">Сбой бита в середине</button></div>
+<div class="figs"><div><b id="ok"></b><span>записей восстановлено</span></div><div><b id="cut"></b><span>байт — отсюда файл будет обрезан</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Зачем писать дважды</h2>
+<p>База хранит данные страницами. Чтобы изменить одно значение, нужно переписать страницу на месте. Если питание пропадёт в середине, часть страницы окажется новой, часть старой. Это <strong>разорванная запись</strong> (torn write), и она хуже, чем потеря новой: старая тоже испорчена.</p>
+<p>Журнал упреждающей записи, <strong>WAL</strong>, меняет порядок. Сначала в конец отдельного файла дописывают «что я собираюсь сделать» и сбрасывают на диск через <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/filesystem-fsync-durability.html"><code>fsync</code></a>. Только потом меняют основные данные. Если сбой случится после, действие повторят по журналу. Если во время записи в журнал, основные данные ещё никто не трогал.</p>
+<h3>Почему именно дописывать</h3>
+<p>В журнал никогда не пишут поверх. Поэтому обрыв может испортить только последнюю, ещё не подтверждённую запись, а всё раньше неё лежит нетронутым. Заодно запись получается последовательной, а такая для диска самая дешёвая.</p>
+<p>Платить приходится тем, что файл только растёт, и искать в нём по ключу нельзя. Обе проблемы решает <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/checkpoint-idempotent-replay.html">контрольная точка</a>: содержимое переносят в основную структуру, а старую часть удаляют.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как отличить запись от мусора</h2>
+<p>Для файловой системы журнал — просто байты. Границ между записями в нём нет, их нужно создать самим. Перед данными ставят заголовок, и вместе они называются кадром.</p>
+<dl>
+<dt>Длина</dt><dd>Сколько байтов данных читать дальше. По ней находят начало следующего кадра.</dd>
+<dt>Тип</dt><dd>Что внутри: образцы, новые ряды, удаление. Позволяет старой программе распознать незнакомую запись.</dd>
+<dt>Контрольная сумма</dt><dd>Короткий отпечаток содержимого. Изменится хоть один бит — отпечаток не совпадёт. Чаще всего берут CRC32C: в процессорах для неё есть отдельная инструкция.</dd>
+</dl>
+<p>Восстановление идёт с начала и для каждого кадра задаёт вопросы по порядку. Поместился ли заголовок целиком? Поместились ли данные обещанной длины? Совпала ли сумма? Первый ответ «нет» означает конец журнала.</p>
+<h3>Почему нельзя пропустить плохой кадр и читать дальше</h3>
+<p>Испорти в шапке байт длины. Теперь неизвестно, где начинается следующий кадр: единственный указатель на него врёт. Но даже если испорчены только данные и граница ясна, пропуск опасен. Записи — это последовательность. Применить «удалить ряд 7», не применив «создать ряд 7», значит получить состояние, которого никогда не было. Поэтому журнал восстанавливают до первого повреждения.</p>
+<p>После этого хвост физически отрезают. Иначе новые записи лягут после мусора, и при следующем старте чтение остановится на нём и до них не дойдёт.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Повреждение в хвосте и повреждение в середине</h2>
+<p>Для алгоритма они выглядят одинаково: сумма не сошлась. А означают совсем разное.</p>
+<dl>
+<dt>Хвост</dt><dd>Нормальное последствие сбоя питания. Последняя запись не была подтверждена, клиент не получил ответа. Отрезать её безопасно.</dd>
+<dt>Середина</dt><dd>После плохого кадра лежат хорошие, то есть они были записаны и, вероятно, подтверждены. Сбой питания такого не делает. Это ошибка диска, памяти или программы. Отрезать — значит выбросить подтверждённые данные.</dd>
+</dl>
+<p>Поэтому автоматически обрезают только хвост последнего сегмента. На повреждение в середине правильнее громко пожаловаться, а дальше решать осознанно: взять копию с реплики, согласиться на потерю или разбирать вручную.</p>
+<h3>Чего CRC не умеет</h3>
+<p>Она обнаруживает случайную порчу, но не исправляет её. Не защищает от злого умысла: сумму можно пересчитать. И не говорит, что запись <em>правильная</em>: если программа записала неверное число, сумма честно подтвердит, что неверное число сохранилось без искажений.</p>
+<p>Ещё одна тонкость — нули. Файл, выделенный заранее, заполнен нулями, и кадр из нулей прочитается как «длина 0, тип 0, сумма 0». Чтобы не принять его за настоящий, нулевой тип объявляют признаком пустого места.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как это сделано в Prometheus</h2>
+<pre><code>│ тип 1 Б │ длина 2 Б │ CRC32C 4 Б │ данные │</code></pre>
+<p>Журнал разбит на <strong>сегменты</strong> по 128 MiB. Старые удаляют целым файлом, и это намного дешевле, чем вырезать начало из одного большого. Внутри сегмент поделён на страницы по 32 KiB, и кадр страницу не пересекает. Большая запись режется на части с типами «первая», «средняя» и «последняя», а короткая получает тип «целая».</p>
+<p>Зачем страницы: их границы известны заранее и не зависят от содержимого. Чтение идёт ровными порциями, а длина кадра умещается в два байта.</p>
+<p>Сумма у Prometheus покрывает только данные, без типа и длины. Порчу длины это всё равно выдаёт почти всегда: сумма считается уже не по тем байтам. На странице сверху покрыто всё, так надёжнее.</p>
+<p>Если при старте найдено повреждение, функция <code>Repair</code> удаляет всё, что идёт после него, и увеличивает <code>prometheus_tsdb_wal_corruptions_total</code>. Для мониторинга это разумный выбор: лучше потерять часть последних двух часов и начать собирать дальше, чем не запуститься. Для банка он был бы неприемлем.</p>
+<p class="sm">Источники: <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/docs/format/wal.md">Prometheus, WAL Disk Format</a>, <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/wlog/wlog.go">Prometheus v3.5.0, wlog.go</a>, <a href="https://www.sqlite.org/atomiccommit.html">SQLite, Atomic Commit</a>. Кадр на странице упрощён: длина 1 байт, тип 1 байт, CRC32C по длине, типу и данным.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Разработчик решил сэкономить и убрал CRC: «длина ведь есть, если файл оборвётся, мы увидим, что байтов не хватает». Какой сбой он пропустит?</p>
+<details><summary>Показать ответ</summary><p>Тот, где длина файла верная, а содержимое нет. Файловая система может успеть записать новый размер и заголовок в одном блоке, а блок с данными — не успеть. Тогда на месте данных окажутся нули или старое содержимое блока. Байтов хватает, кадр выглядит целым, и мусор применится как настоящая запись. Кроме того, без суммы не заметить сбой бита на диске. Проверка длины ловит только обрезанный файл.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0x82F63B78^c>>>1:c>>>1;t[n]=c>>>0}return t})();
+self.crc=b=>{let c=~0>>>0;for(const x of b)c=(T[(c^x)&255]^c>>>8)>>>0;return(~c)>>>0};
+const R=['cpu=41','mem=7','rps=120','cpu=43'],bytes=s=>[...s].map(c=>c.charCodeAt(0));
+const frame=(s,i)=>{const d=bytes(s),h=[d.length,i===1?2:1],c=crc([...h,...d]);return[...h,c>>>24,c>>>16&255,c>>>8&255,c&255,...d]};
+const F=R.map(frame),ALL=F.flat(),st={c:ALL.length,bad:[]};
+document.querySelector('[data-r=c]').max=ALL.length;
+self.recover=(a)=>{let p=0,n=0;while(p<a.length){if(a.length-p<6)return{n,p,why:'заголовок обрывается: нужно 6 байт, есть '+(a.length-p)};const l=a[p];if(a[p+1]===0)return{n,p,why:'тип 0, это пустое место'};if(a.length-p-6<l)return{n,p,why:`заголовок обещает ${l} байт данных, а до конца файла ${a.length-p-6}`};
+  const c=(a[p+2]*2**24+(a[p+3]<<16)+(a[p+4]<<8)+a[p+5])>>>0;if(crc([a[p],a[p+1],...a.slice(p+6,p+6+l)])!==c)return{n,p,why:'контрольная сумма не совпала'};n++;p+=6+l}return{n,p,why:''}};
+const go=ui(st,()=>{
+  const a=ALL.map((x,i)=>st.bad.includes(i)?x^4:x).slice(0,st.c),r=recover(a);let o=0;$('cv').textContent=`${st.c} из ${ALL.length}`;
+  $('by').innerHTML=F.map((f,k)=>{const s=o;o+=f.length;return `<div class="fr ${k<r.n?'ok':'no'}"><b>${k<r.n?'✓':'✗'} запись ${k+1}: ${R[k]}</b>${f.map((_,j)=>{const i=s+j,z=i>=st.c,v=a[i],cl=z?'z':st.bad.includes(i)?'x':j===0?'l':j===1?'t':j<6?'c':'';return `<button data-b="${i}" class="${cl}" ${z?'disabled':''} aria-label="байт ${i}">${z?'·':j>5&&v>32&&v<127?String.fromCharCode(v).replace('<','&lt;'):v.toString(16).padStart(2,'0')}</button>`}).join('')}</div>`}).join('');
+  $('ok').textContent=`${r.n} из 4`;$('ok').className=r.n===4?'pos':'neg';$('cut').textContent=r.p;
+  const mid=r.why&&st.c===ALL.length&&r.n<3;
+  $('msg').textContent=!r.why?(r.n===4?'Все кадры целы. Восстановление дошло до конца файла.':'Файл обрезан ровно по границе кадра. Ошибки нет: восстановление просто видит более короткий журнал.'):`Запись ${r.n+1}: ${r.why}. Чтение останавливается.${mid?` Записи после неё, скорее всего, целы, но применять их нельзя. Это уже не хвост, а повреждение в середине.`:' Это хвост, его можно спокойно отрезать.'}`;
+});
+$('by').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(!b)return;const i=+b.dataset.b;st.bad=st.bad.includes(i)?st.bad.filter(x=>x!==i):[...st.bad,i];go();document.querySelector(`[data-b="${i}"]`)?.focus()});
+const set=(c,b)=>{st.c=c;st.bad=b;go()};$('rs').addEventListener('click',()=>set(ALL.length,[]));$('g1').addEventListener('click',()=>set(F[0].length+F[1].length+F[2].length+3,[]));$('g2').addEventListener('click',()=>set(ALL.length,[F[0].length+8]));set(ALL.length-3,[]);
+}</script></body></html>

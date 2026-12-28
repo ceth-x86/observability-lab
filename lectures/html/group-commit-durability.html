@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Групповой fsync</title>
+<meta name="claude:search" content="Интерактивный урок на русском о цене подтверждённой записи: fsync на каждую запись, групповой сброс или сброс по таймеру. Читатель меняет поток записей и длительность fsync и видит временную шкалу сбросов, пропускную способность, задержку и сколько подтверждённых данных пропадёт при сбое. Тёмная шапка. Group commit, WAL, durability.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#24272b;--lime:#d8f36a;--cor:#ff6f59;--hot2:#ffab9d;--hm:#c3c8cf;--hl:#676d76;--hs:#17191c;--bg:light-dark(#fff,#121416);--ink:light-dark(#15171a,#eef0ec);--mut:light-dark(#53575c,#aeb3ba);--soft:light-dark(#f1f2ee,#1d2023);--line:light-dark(#c5c8c0,#474c52);--acc:light-dark(#4b5c00,#d8f36a);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#4b5c00,#d8f36a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+</style></head><body>
+<header><div class="in">
+<h1>Тысяча надёжных записей в секунду на диске, который умеет двести</h1>
+<p>Один сброс на диск занимает несколько миллисекунд, и сбросы идут строго по очереди. Кажется, больше 200 подтверждений в секунду получить нельзя. Меняй политику и нагрузку и смотри, кто сколько ждёт.</p>
+<div class="btn" data-k="m"><button data-v="each">fsync на каждую запись</button><button data-v="group">один fsync на всех, кто ждёт</button><button data-v="time">ответить сразу, fsync раз в секунду</button></div>
+<svg id="tl" height="190" role="img" aria-label="Первые 60 миллисекунд: приход записей и сбросы на диск" style="margin-top:16px"></svg>
+<div class="two"><label class="ctl"><b>Записей в секунду: <span id="av"></span></b><input type="range" min="1" max="20" data-r="a"></label>
+<label class="ctl"><b>Один fsync длится: <span id="fv"></span></b><input type="range" min="1" max="20" data-r="f"></label></div>
+<div class="figs"><div><b id="th"></b><span>подтверждений в секунду</span></div><div><b id="la"></b><span>средняя задержка подтверждения</span></div><div><b id="gr"></b><span>записей на один fsync</span></div><div><b id="lo"></b><span>подтверждённых записей теряется при сбое</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что именно мы обещаем клиенту</h2>
+<p>Ответ «записано» — это договор. До него клиент хранит данные у себя и готов прислать снова. После он их забывает. Поэтому главный вопрос не «когда вызвать <code>fsync</code>», а «<strong>что должно произойти до ответа</strong>».</p>
+<p>Если ответить после <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/filesystem-fsync-durability.html"><code>write()</code></a>, данные переживут смерть процесса, но не потерю питания. Если после <code>fsync()</code>, переживут и её. Цена — задержка сброса в каждом ответе.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Групповой сброс: все едут одним автобусом</h2>
+<p><code>fsync</code> сбрасывает не одну запись, а всё, что накопилось в файле. Значит, если к началу сброса в журнал дописали двадцать записей, один вызов сделает надёжными все двадцать. Осталось организовать ожидание.</p>
+<ol>
+<li>Поток дописывает свой кадр в общий буфер и смотрит, идёт ли сейчас сброс.</li>
+<li>Если нет, он становится ведущим: записывает буфер и вызывает <code>fsync</code>.</li>
+<li>Если да, он засыпает. Его запись не могла попасть в идущий сброс, она поедет следующим.</li>
+<li>Ведущий закончил, разбудил всех, чьи записи успели войти, и передал роль одному из ожидающих.</li>
+</ol>
+<p>Никто никого специально не ждёт. Группа собирается сама, пока диск занят предыдущей. При слабой нагрузке в ней одна запись, и задержка минимальна. При сильной группа растёт, а число сбросов почти не меняется. Система сама подстраивается под нагрузку.</p>
+<h3>Сколько ждёт одна запись</h3>
+<p>Если повезло и диск свободен, один <code>fsync</code>. Если сброс только что начался, почти два: дождаться чужого и пройти свой. При постоянной нагрузке в среднем полтора. И это верно и для тысячи, и для десяти тысяч записей в секунду, пока сам объём данных не упрётся в полосу диска.</p>
+<p>Иногда ведущего заставляют чуть-чуть подождать перед сбросом, чтобы собрать группу побольше. Это выгодно, когда диск — узкое место, и вредно, когда нагрузка мала: все платят лишнюю миллисекунду ни за что.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Когда отвечают раньше диска</h2>
+<p>Третья политика в шапке отвечает сразу и сбрасывает по таймеру. Задержка почти нулевая, но между сбросами копятся записи, о которых клиент уже забыл. Сбой питания их уничтожит. Это не ошибка, если потеря посчитана и принята.</p>
+<dl>
+<dt>Prometheus</dt><dd>На каждый опрос пишет кадры в журнал через <code>write()</code>, а <code>fsync</code> делает при закрытии сегмента. Падение процесса не страшно, потеря питания может стоить последних данных. Для метрик, которые придут снова через 15 секунд, это разумно.</dd>
+<dt>VictoriaMetrics</dt><dd>Обходится без журнала для образцов. Держит свежие данные в памяти и раз в несколько секунд сбрасывает на диск готовую сжатую часть с <code>fsync</code>. Документация прямо говорит, что при аварийной остановке последние секунды могут пропасть. Интервал задаёт <code>-inmemoryDataFlushInterval</code>.</dd>
+<dt>Базы с транзакциями</dt><dd>По умолчанию ждут <code>fsync</code> и спасаются групповым сбросом. Часто разрешают ослабить гарантию для отдельной транзакции.</dd>
+</dl>
+<p>Другой путь — считать запись надёжной, когда её приняли в память две-три машины в разных зонах. Питание у них не пропадёт одновременно, а сеть бывает быстрее диска. Но общая ошибка в программе уронит все копии сразу.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Мелочи, на которых ломаются</h2>
+<ul>
+<li><strong>Ответ до возврата <code>fsync</code>.</strong> Ведущий разбудил ожидающих в начале сброса, а не в конце. Тесты проходят, данные теряются только при настоящем сбое питания.</li>
+<li><strong>Повтор после ошибки.</strong> <code>fsync</code> вернул <code>EIO</code>, программа вызвала его ещё раз и получила успех. Ядро уже могло забыть о незаписанных страницах. Правильно остановиться и восстановиться из журнала. После разбора этой проблемы так стал поступать и PostgreSQL.</li>
+<li><strong>Каталог.</strong> Новый сегмент создан и сброшен, но его имя в каталоге нет. После сбоя файл не найдётся. Нужен <code>fsync</code> каталога.</li>
+<li><strong>Диск, который обманывает.</strong> Накопитель может подтвердить сброс, оставив данные в своём кеше без питания. Если <code>fsync</code> на потребительском SSD занимает 20 мкс, это повод для подозрений.</li>
+</ul>
+<h3>Что измерять</h3>
+<p>Гистограмму длительности <code>fsync</code> и размер группы. Вместе они объясняют почти всё. Растёт длительность, а группа та же — проблема в диске. Растёт группа, а длительность та же — выросла нагрузка, и система справляется. Растёт и то и другое — приближается предел.</p>
+<p class="sm">Источники: <a href="https://man7.org/linux/man-pages/man2/fsync.2.html">fsync(2)</a>, <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/wlog/wlog.go">Prometheus v3.5.0, wlog.go</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#storage">VictoriaMetrics, Storage</a>, <a href="https://wiki.postgresql.org/wiki/Fsync_Errors">PostgreSQL wiki, Fsync Errors</a>. Симулятор упрощён: записи приходят почти равномерно, <code>fsync</code> длится всегда одинаково, полоса диска не ограничена.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>После перехода на групповой сброс p50 записи не изменился, а p99 при низкой нагрузке ночью стал <em>хуже</em>, хотя днём всё отлично. Что могли сделать не так?</p>
+<details><summary>Показать ответ</summary><p>Скорее всего, ведущий ждёт, пока наберётся группа: по количеству записей или по таймеру. Днём группа собирается мгновенно. Ночью приходит одна запись, и ждать ей некого, поэтому она стоит до истечения таймера. Правильное условие — сбрасывать сразу, как только диск свободен, а копить только пока он занят. Если таймер нужен, он должен включаться лишь при заметном потоке.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={m:'each',a:4,f:5};
+self.sim=(m,rate,F)=>{const N=Math.min(4000,Math.round(rate*2)),gap=1000/rate,ar=Array.from({length:N},(_,i)=>i*gap+gap*.45*Math.sin(i*12.9898)+gap*.5),fs=[],done=[];
+  if(m==='time')return{ar,fs:[],done:ar.map(t=>t+.05),lat:.05,th:rate,g:rate,lost:rate};
+  let t=0,i=0;while(i<N){t=Math.max(t,ar[i]);let j=i+1;if(m==='group')while(j<N&&ar[j]<=t)j++;fs.push([t,t+F,j-i]);t+=F;for(;i<j;i++)done[i]=t}
+  const s=ar.map((x,k)=>done[k]-x),sec=done.filter(x=>x<=1000).length;return{ar,fs,done,lat:s.reduce((x,y)=>x+y,0)/N,th:Math.min(rate,m==='each'?1000/F:rate),g:N/fs.length,lost:0,grow:m==='each'&&rate>1000/F}};
+function draw(){const r=sim(st.m,st.a*50,st.f),s=$('tl'),w=s.clientWidth||800,L=4,X=t=>L+(w-2*L)*t/60;let h=`<text x="${L}" y="16" font-size="14" fill="var(--mut)">записи приходят</text><text x="${L}" y="92" font-size="14" fill="var(--mut)">диск</text><line x1="${L}" x2="${w-L}" y1="42" y2="42" stroke="var(--line)"/>`;
+  const vis=r.ar.filter(t=>t<60);
+  if(st.m==='time')h+=`<text x="${L}" y="126" font-size="15" fill="var(--hot2)">ждёт таймера, данные только в памяти</text>`;
+  r.fs.filter(q=>q[0]<60).forEach(([a,b,n],k)=>{const x=X(a),e=Math.min(w-L,X(b));h+=`<rect x="${x+1}" y="102" width="${Math.max(1,e-x-2)}" height="42" rx="4" fill="var(--acc)" opacity="${k%2?.8:1}"/>`;if(e-x>22)h+=`<text x="${(x+e)/2}" y="129" font-size="15" font-weight="700" text-anchor="middle" fill="var(--g)">${n}</text>`});
+  if(st.m!=='time')vis.forEach((t,i)=>{const f=r.done[i]-st.f;if(f<60)h+=`<line x1="${X(t)}" y1="42" x2="${X(f)+3}" y2="100" stroke="var(--line)"/>`});
+  h+=vis.map(t=>`<circle cx="${X(t)}" cy="42" r="6" fill="var(--cor)"/>`).join('')+[0,20,40,60].map(t=>`<text x="${Math.min(w-22,Math.max(14,X(t)))}" y="178" font-size="13" text-anchor="middle" fill="var(--mut)">${t} мс</text>`).join('');s.innerHTML=h}
+const go=ui(st,()=>{
+  const A=st.a*50,r=sim(st.m,A,st.f);draw();$('av').textContent=num(A);$('fv').textContent=st.f+' мс';$('th').textContent=num(r.th);$('th').className=r.th<A?'neg':'pos';
+  $('la').textContent=r.grow?'растёт':num(r.lat,r.lat<1?2:1)+' мс';$('la').className=r.grow?'neg':'pos';$('gr').textContent=num(r.g,r.g<10?1:0);$('lo').textContent=r.lost?'до '+num(r.lost):'0';$('lo').className=r.lost?'neg':'pos';
+  $('msg').textContent=st.m==='time'?'Ответ почти мгновенный, но это обещание, а не факт. Всё, что пришло после последнего сброса, живёт только в памяти.':r.grow?`Диск успевает ${num(1000/st.f)} сбросов в секунду, а просят ${num(A)}. Очередь растёт без конца.`:st.m==='each'?'Пока сбросов хватает. Увеличь поток, и предел наступит сразу за '+num(1000/st.f)+' в секунду.':r.g<1.3?'Нагрузка мала: каждая запись почти всегда едет одна, и групповой сброс ничем не хуже обычного.':'Число внутри блока — сколько записей сделал надёжными один fsync. Пока он шёл, собралась следующая группа.';
+});
+st.a=20;st.m='group';go();
+const ro=new ResizeObserver(draw);ro.observe($('tl'));
+}</script></body></html>

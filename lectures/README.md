@@ -60,6 +60,54 @@ Best read in order.
 - [memory-reclaim-psi.html](html/memory-reclaim-psi.html): watermarks, background and direct reclaim, swap, and memory pressure.
 - [cgroup-memory-oom.html](html/cgroup-memory-oom.html): what counts toward a container memory limit, how the OOM killer picks a victim, and what evidence remains.
 
+### Week 7: Block I/O, Filesystem, and Network
+
+Best read in order.
+
+- [filesystem-fsync-durability.html](html/filesystem-fsync-durability.html): what `write()` really promises, dirty pages, partial blocks, and the limits of `fsync`.
+- [io-queue-depth-littles-law.html](html/io-queue-depth-littles-law.html): IOPS, throughput, latency, and queue depth, and how Little's Law checks that metrics agree.
+- [tcp-socket-queues.html](html/tcp-socket-queues.html): `Recv-Q`, `Send-Q`, the receive window, and how a slow reader stops a fast writer.
+- [tcp-loss-retransmission.html](html/tcp-loss-retransmission.html): head-of-line blocking, SACK versus the retransmission timer, and why a request retry is a different thing.
+- [listen-backlog.html](html/listen-backlog.html): the SYN and accept queues, dropped connections, and what a longer backlog cannot fix.
+
+### Week 8: Rates, Distributions, and Online Statistics
+
+Best read in order.
+
+- [counter-rate-resets.html](html/counter-rate-resets.html): how a rate is derived from a counter, what a restart loses for good, and why `rate` comes before `sum`.
+- [scrape-interval-extrapolation.html](html/scrape-interval-extrapolation.html): aliasing, missing samples, and why `increase()` returns fractional events.
+- [latency-distributions.html](html/latency-distributions.html): mean, median, percentiles, and variance, and how noisy p99 is on a small sample.
+- [heavy-tails-fanout.html](html/heavy-tails-fanout.html): why a rare slow node makes most fan-out requests slow, and what hedging buys.
+- [welford-variance.html](html/welford-variance.html): mean and variance of a stream in three numbers, numerical stability, and merging shards.
+- [reservoir-sampling-overhead.html](html/reservoir-sampling-overhead.html): a fair random sample from a stream of unknown length, and what measurement itself costs.
+
+### Week 9: WAL and Crash Recovery
+
+Best read in order.
+
+- [wal-framing-torn-writes.html](html/wal-framing-torn-writes.html): record framing, CRC32C, torn writes, and why recovery stops at the first bad record.
+- [group-commit-durability.html](html/group-commit-durability.html): what an acknowledgement promises and how one `fsync` serves many writers.
+- [checkpoint-idempotent-replay.html](html/checkpoint-idempotent-replay.html): log sequence numbers, a crash during recovery, checkpoint step order, and restart time.
+
+### Week 10: B+ Trees and LSM Trees
+
+Best read in order.
+
+- [btree-pages-splits.html](html/btree-pages-splits.html): pages, fan-out, splits, and the disk cost of small random inserts.
+- [lsm-write-read-path.html](html/lsm-write-read-path.html): MemTable, SSTables, the sparse index, and which files a lookup has to open.
+- [lsm-compaction-amplification.html](html/lsm-compaction-amplification.html): size-tiered versus leveled compaction, three kinds of amplification, and write stalls.
+- [lsm-tombstones-recovery.html](html/lsm-tombstones-recovery.html): why deletes are writes, how deleted keys come back, and what the MANIFEST decides after a crash.
+
+### Week 11: Inverted Indexes and Sketches
+
+Best read in order.
+
+- [inverted-index-postings.html](html/inverted-index-postings.html): postings lists, leapfrog intersection, matcher selectivity, and the cost of regular expressions.
+- [postings-bitmaps-sparse-index.html](html/postings-bitmaps-sparse-index.html): sorted lists, deltas, bitmaps, and Roaring, and how a sparse index skips granules.
+- [bloom-filter.html](html/bloom-filter.html): why false negatives are impossible, bits per key, and silent overfilling.
+- [hyperloglog.html](html/hyperloglog.html): distinct counts from the longest run of zeros, registers, and lossless merging.
+- [count-min-sketch.html](html/count-min-sketch.html): frequencies in a small table, one-sided error, and finding heavy hitters.
+
 ### Week 12: Time-Series Compression and Columnar Encodings
 
 Best read in order.

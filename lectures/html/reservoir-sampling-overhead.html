@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Reservoir sampling</title>
+<meta name="claude:search" content="Интерактивный урок на русском о честной случайной выборке из потока неизвестной длины и о цене измерений. Читатель пропускает элементы через резервуар на пять мест, повторяет опыт тысячи раз и сравнивает шансы каждого элемента с наивными способами, затем считает накладные расходы телеметрии. Сливовая шапка. Algorithm R, Виттер, exemplars, overhead.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.rs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0;max-width:560px}.rs div{border:2px solid var(--line);border-radius:6px;text-align:center;font:700 24px/58px "Inter","Segoe UI",sans-serif}.rs .on{background:var(--cor);color:#1b0d05;border-color:var(--cor)}
+.fr{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;height:130px;align-items:end;position:relative;margin-top:16px;border-bottom:1.5px solid var(--line)}.fr i{background:var(--acc);border-radius:3px 3px 0 0}.fr u{position:absolute;left:0;right:0;border-top:2px dashed var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Выбрать пять запросов из потока, не зная, сколько их будет</h1>
+<p>Нужно сохранить пять примеров запросов так, чтобы у каждого был равный шанс. Но поток идёт, всё не запомнить, и неизвестно, когда он кончится. Пропускай элементы по одному, а потом повтори опыт много раз и посмотри, у кого какие шансы.</p>
+<div class="btn"><button id="nx" class="p">Следующий элемент</button><button id="ff">До конца потока</button><button id="rs">Сначала</button></div>
+<div class="rs" id="bx"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="ctl" style="margin-top:10px"><b>Правило замены, проверка на 20 000 потоков по 20 элементов</b><div class="btn" data-k="a"><button data-v="r">шанс k / i</button><button data-v="f">взять первые пять</button><button data-v="c">всегда заменять</button><button data-v="h">заменять с шансом 50%</button></div></div>
+<div class="fr" id="fr" role="img" aria-label="Как часто каждый элемент оказывался в выборке"></div>
+<p class="sm" style="margin-top:8px">Столбики — элементы потока с 1-го по 20-й, высота — как часто элемент остался в выборке. Пунктир — честные 25%.</p>
+<p class="msg" id="am" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Как это работает</h2>
+<p>Резервуар на k мест. Первые k элементов кладём без вопросов. Дальше для элемента с номером i бросаем жребий: с вероятностью <strong>k / i</strong> он входит и вытесняет случайного из тех, кто внутри. Иначе проходит мимо.</p>
+<p>Шестой элемент попадает с шансом 5/6, сотый — 5/100, миллионный — пять на миллион. Кажется, поздним не повезло. Но ранним нужно ещё и <em>удержаться</em>: первый элемент точно вошёл, зато пережил все последующие замены. Эти два эффекта в точности гасят друг друга.</p>
+<h3>Почему в точности</h3>
+<p>Пусть после i − 1 элементов каждый из них сидит в резервуаре с одинаковым шансом k / (i − 1). Приходит i-й. Он входит с шансом k / i, и его соседа по резервуару выгоняют с шансом один к k. Значит, любой конкретный жилец погибает с вероятностью</p>
+<pre><code>(k / i) · (1 / k) = 1 / i
+
+шанс остаться       = 1 − 1/i = (i − 1) / i
+шанс быть внутри    = k/(i−1) · (i−1)/i = k / i</code></pre>
+<p>Получилось k / i и для старых, и для нового. Если равенство было верно на прошлом шаге, оно верно и на этом. А на шаге k оно верно, потому что внутри все. Значит, оно верно всегда, в какой бы момент ни оборвался поток. Это и есть главное свойство: останавливаться можно когда угодно, выборка честная в каждый момент.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Где это встречается в наблюдаемости</h2>
+<dl>
+<dt>Exemplars</dt><dd>SDK OpenTelemetry хранит на гистограмму несколько примеров трасс. Простой резервуар фиксированного размера из спецификации выбирает их именно так, равномерно. Подробнее в уроке про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/exemplars.html">exemplars</a>.</dd>
+<dt>Примеры логов и запросов</dt><dd>«Покажи десять случайных строк из этого часа» без загрузки всего часа.</dd>
+<dt>Перцентили в библиотеках</dt><dd>В Dropwizard Metrics есть равномерный резервуар по тому же алгоритму. Это дёшево, но если в нём тысяча значений, p99 держится на десятке самых больших и заметно шумит.</dd>
+</dl>
+<h3>Чего равномерная выборка не даст</h3>
+<ul>
+<li><strong>Редкого.</strong> Одна ошибка на миллион почти наверняка не попадёт. Для редких и важных событий держат отдельный резервуар на каждый класс: ошибки, медленные, остальные.</li>
+<li><strong>Свежего.</strong> Через час работы новый элемент входит с ничтожным шансом, и резервуар помнит далёкое прошлое. Поэтому его сбрасывают каждый интервал сбора или дают свежим больший вес.</li>
+<li><strong>Простого слияния.</strong> Резервуары двух узлов нельзя смешать поровну, если один видел тысячу событий, а другой миллион. Нужно помнить, сколько прошло через каждый, и выбирать пропорционально.</li>
+</ul>
+<p>Количество просмотренных элементов хранят всегда. Без него по пяти примерам нельзя оценить, сколько похожих было всего.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Зачем вообще выбирать: измерение тоже стоит</h2>
+<p>Каждое записанное событие забирает у программы время. Одно — ничтожное, но умножь на поток.</p>
+<div class="two"><div>
+<label class="ctl"><b>Событий в секунду на узле: <span id="ev"></span></b><input type="range" min="0" max="20" data-r="e"></label>
+<label class="ctl"><b>Записываем каждое <span id="sv"></span></b><input type="range" min="0" max="10" data-r="s"></label>
+</div><div class="ctl"><b>Что делаем на событие</b><div class="btn" data-k="c"><button data-v="20">счётчик, 20 нс</button><button data-v="100">гистограмма, 100 нс</button><button data-v="1000">span, 1 мкс</button><button data-v="5000">строка лога, 5 мкс</button></div></div></div>
+<div class="figs"><div><b id="co"></b><span>процессора уходит на измерение</span></div><div><b id="kp"></b><span>записей в секунду</span></div></div>
+<p class="msg" id="cm" aria-live="polite"></p>
+<p>Стоимости здесь условные, чтобы показать порядок. Свою нужно измерить: включить и выключить инструментирование под одинаковой нагрузкой и сравнить процессор и p99.</p>
+<p>Прямые затраты — не всё. Общий счётчик, который обновляют 32 ядра, заставляет их перебрасывать одну кеш-линию и ждать друг друга. Запись лога под блокировкой выстраивает потоки в очередь. Медленное место при этом меняется: ты измеряешь уже не ту программу, которая работала без измерений. Это <strong>эффект наблюдателя</strong>.</p>
+<p>Счётчики и гистограммы не выбирают, их стоимость почти не зависит от того, сколько событий прошло: на выходе всё равно одно число. Выбирают то, что хранит каждое событие отдельно: трассы, логи, профили.</p>
+<p class="sm">Источники: J. S. Vitter, <a href="https://www.cs.umd.edu/~samir/498/vitter.pdf">Random Sampling with a Reservoir</a>, ACM TOMS, 1985; <a href="https://opentelemetry.io/docs/specs/otel/metrics/sdk/#simplefixedsizeexemplarreservoir">OpenTelemetry, SimpleFixedSizeExemplarReservoir</a>; <a href="https://metrics.dropwizard.io/4.2.0/manual/core.html#histograms">Dropwizard Metrics, Histograms</a>. Опыт в шапке считает браузер с фиксированным началом генератора.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Резервуар на 100 мест за минуту увидел 50 000 запросов. Среди сохранённых 4 с ошибкой. Сколько ошибок было за минуту? Насколько этому числу можно верить?</p>
+<details><summary>Показать ответ</summary><p>Каждый сохранённый представляет 500 запросов, поэтому оценка — 2000 ошибок, 4%. Но держится она на четырёх наблюдениях. Случайный разброс такого счёта — примерно корень из него, то есть два, поэтому честный ответ «от одной до четырёх тысяч». Для доли ошибок лучше взять счётчик, он точный и дешёвый. Резервуар нужен для другого: посмотреть, как эти ошибки выглядят.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const K=5,N=20,st={i:7,box:[1,7,3,4,5],m:'',a:'r',e:10,s:0,c:1000,sd:11};
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+st.m='Элемент 7 вошёл с шансом 5 из 7 и занял место 2.';
+const freq={};self.fr=a=>freq[a]??=(()=>{const r=rnd(5),c=Array(N).fill(0),T=20000;for(let t=0;t<T;t++){const b=[1,2,3,4,5];for(let i=6;i<=N;i++){const p=a==='r'?K/i:a==='f'?0:a==='c'?1:.5;if(r()<p)b[Math.floor(r()*K)]=i}b.forEach(x=>c[x-1]++)}return c.map(x=>x/T)})();
+const AM={r:'Все столбики одной высоты. Ни место в потоке, ни его длина не дают преимущества.',f:'Честно только для первых пяти. Если поток начался с прогрева, выборка целиком состоит из прогрева.',c:'Побеждают последние: чем раньше пришёл, тем больше раз тебя могли вытеснить.',h:'Тоже перекос к концу. Постоянный шанс не подходит: он обязан уменьшаться вместе с номером элемента.'};
+let hit=1;
+const go=ui(st,()=>{
+  $('bx').innerHTML=Array.from({length:K},(_,j)=>`<div class="${j===hit?'on':''}">${st.box[j]??'·'}</div>`).join('');$('msg').textContent=st.m;$('nx').disabled=$('ff').disabled=st.i>=N;
+  const f=fr(st.a);$('fr').innerHTML=f.map(v=>`<i style="height:${Math.min(100,v*100)}%" title="${num(v*100,1)}%"></i>`).join('')+'<u style="bottom:25%"></u>';$('am').textContent=AM[st.a];
+  const e=Math.round(100*10**(st.e/5)),s=2**st.s,k=e/s,c=k*st.c/1e9;$('ev').textContent=num(e);$('sv').textContent=s===1?'событие':s+'-е';$('kp').textContent=num(k);
+  $('co').textContent=c>=1?num(c,1)+' ядра':num(c*100,c<.001?3:c<.1?1:0)+'% ядра';$('co').className=c>.05?'neg':'pos';
+  $('cm').textContent=c>=1?'Измерение занимает больше целого ядра. Такая телеметрия сама станет инцидентом.':c>.05?'Заметная доля. Стоит записывать не каждое событие или удешевить запись.':'Для большинства сервисов это незаметно.';
+});
+function step(){st.i++;const i=st.i;if(i<=K){st.box.push(i);hit=i-1;st.m=`Элемент ${i}: место свободно, кладём без жребия.`;return}
+  const r=rnd(st.sd*101+i);r();if(r()<K/i){hit=Math.floor(r()*K);const o=st.box[hit];st.box[hit]=i;st.m=`Элемент ${i} вошёл с шансом 5 из ${i} (${num(500/i)}%) и вытеснил элемент ${o}.`}else{hit=-1;st.m=`Элемент ${i} не прошёл: шанс был 5 из ${i} (${num(500/i)}%).`}}
+$('nx').addEventListener('click',()=>{if(st.i<N)step();go()});$('ff').addEventListener('click',()=>{while(st.i<N)step();st.m='Поток закончился. У каждого из двадцати был шанс 5 из 20 оказаться здесь.';hit=-1;go()});$('rs').addEventListener('click',()=>{st.i=0;st.box=[];st.sd++;hit=-1;st.m='Резервуар пуст.';go()});
+}</script></body></html>
