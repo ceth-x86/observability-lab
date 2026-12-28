@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Prometheus, OpenMetrics и OpenTelemetry</title>
+<meta name="claude:search" content="Интерактивный урок на русском о происхождении и ролях Prometheus, OpenMetrics и OpenTelemetry. Читатель смотрит, как один и тот же счётчик выглядит в трёх форматах и какие сведения при этом теряются, затем выбирает границу системы и видит, какой стандарт на ней работает. Тёмно-зелёная схема, лента событий с 2012 по 2026 год. OTLP, exposition format, OpenTracing, OpenCensus.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+header pre{background:#00382f;min-height:19em}
+.have{list-style:none;padding:0;display:grid;gap:8px}.have li{margin:0;display:grid;grid-template-columns:26px 1fr;gap:8px}.have b{font-size:20px;line-height:1.35}
+.time{display:grid;gap:0;border-left:3px solid var(--acc);margin-left:6px}.time div{position:relative;padding:0 0 16px 22px;max-width:70ch}.time div::before{content:"";position:absolute;left:-9px;top:7px;width:15px;height:15px;border-radius:50%;background:var(--acc)}.time b{display:block}
+.chain{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.chain button{height:100%;text-align:center}
+@media(max-width:700px){.chain{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><div class="in">
+<h1>Три имени, но задачи у них разные</h1>
+<p>Prometheus, OpenMetrics и OpenTelemetry часто сравнивают, будто нужно выбрать одно. Посмотри на одно и то же событие: сервис оформления заказов обработал 1027 удачных запросов. Переключай формат и следи, какие сведения о счётчике он переносит.</p>
+<div class="btn" data-k="f"><button data-v="prom">Текст Prometheus</button><button data-v="om">OpenMetrics 1.0</button><button data-v="otlp">OTLP</button></div>
+<div class="two" style="margin-top:18px"><pre><code id="code"></code></pre><div><ul class="have" id="have"></ul></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Запись OTLP показана как JSON и сокращена: по сети обычно идёт protobuf с теми же полями.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Три слоя вместо трёх соперников</h2>
+<p>Проследим путь одного числа. Программист пишет <code>requests.Inc()</code>. Библиотека увеличивает число в памяти. Кто-то переносит его по сети. Кто-то складывает историю. Кто-то отвечает на запросы. На каждом шаге нужна своя договорённость, и три проекта закрывают разные шаги.</p>
+<dl>
+<dt>Prometheus</dt><dd>Это программа: опрос целей, база временных рядов, язык PromQL, правила алертов. Свой текстовый формат появился как деталь этой программы, а потом его стали отдавать все.</dd>
+<dt>OpenMetrics</dt><dd>Это описание формата. Оно взяло текст Prometheus и сделало строгим: обязательный конец <code># EOF</code>, единицы измерения, время создания счётчика, примеры трасс (exemplars). Хранения и запросов в нём нет.</dd>
+<dt>OpenTelemetry</dt><dd>Это инструментирование и доставка: API и SDK для приложений, общая модель метрик, трасс и логов, протокол OTLP и Collector. Базы данных и языка запросов в нём нет намеренно.</dd>
+</dl>
+<p>Поэтому фраза «мы перешли с Prometheus на OpenTelemetry» обычно значит, что поменялась библиотека в приложении и способ доставки, а хранить и спрашивать по-прежнему умеет Prometheus или совместимая с ним система, такая как VictoriaMetrics.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Какая договорённость на какой границе</h2>
+<p>Выбери границу между двумя участниками.</p>
+<div class="chain" data-k="b"><button data-v="0">Код → библиотека</button><button data-v="1">Приложение → сборщик</button><button data-v="2">Collector → хранилище</button><button data-v="3">Prometheus → хранилище</button><button data-v="4">Хранилище → график</button></div>
+<h3 id="bt"></h3><p class="msg" id="bm" style="margin-top:4px" aria-live="polite"></p>
+<p>На одной границе допустимы разные варианты, и смешанные схемы — норма. Приложение можно инструментировать OTel SDK и отдавать метрики на <code>/metrics</code> для опроса. Можно отправлять их по OTLP прямо в Prometheus, который с третьей версии умеет принимать этот протокол, если приём включён. Цена смешивания — перевод моделей.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что портится при переводе</h2>
+<p>Обе модели описывают счётчик, но по-разному, и на стыке приходится решать за автора.</p>
+<h3>Кто источник</h3>
+<p>OTel кладёт сведения об источнике в Resource, отдельно от метрики: имя сервиса, pod, регион, версия SDK. В Prometheus есть только плоские метки. Если превратить каждый атрибут в метку, каждый ряд получит десяток лишних. Поэтому перевод оставляет <code>job</code> и <code>instance</code>, а остальное складывает в отдельный ряд <code>target_info</code>. Чтобы сгруппировать по версии сервиса, запрос должен с ним соединиться.</p>
+<h3>Накоплено или прибавилось</h3>
+<p>Prometheus ждёт накопленное значение. OTel разрешает и накопленное (cumulative), и прирост за интервал (delta). Ряд <code>5, 3, 7</code> с дельтами для <code>rate()</code> выглядит как счётчик со сбросом посередине. Кто-то на пути должен складывать дельты и помнить сумму, то есть стать компонентом с состоянием. Подробнее об этом в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/monotonicity-temporality.html">уроке второй недели</a>.</p>
+<h3>Имя</h3>
+<p>В OTel метрика называется <code>http.server.request.duration</code>, а единица лежит рядом. В Prometheus единица входит в имя: <code>http_server_request_duration_seconds</code>. Если часть сервисов идёт одним путём, а часть другим, одна и та же величина окажется в базе под двумя именами, и ни один дашборд не покажет обе.</p>
+<h3>Когда счётчик начался</h3>
+<p>Без времени старта нельзя отличить «счётчик давно стоит на 1027» от «процесс только что родился и успел насчитать 1027». OTLP переносит это время в каждой точке. OpenMetrics 1.0 передавал его отдельной строкой <code>_created</code>, а черновик версии 2.0 ставит прямо в строку со значением.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как они сюда пришли</h2>
+<p>Лента показывает одну повторяющуюся историю: успешная программа рождает формат, формат пытаются сделать независимым, похожие проекты сливаются.</p>
+<div class="time" id="time"></div>
+<p>Из этого есть практический вывод. Название стандарта в конфигурации может пережить сам проект. OpenMetrics как отдельного проекта больше нет, но формат жив и развивается внутри Prometheus. А код на OpenTracing продолжает компилироваться, хотя его проект давно закрыт. Проверять стоит, кто сейчас сопровождает договорённость, а не насколько знакомо звучит имя.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/introduction/overview/">Prometheus, Overview</a>, <a href="https://prometheus.io/docs/specs/om/open_metrics_spec_2_0/">OpenMetrics 2.0</a> (на декабрь 2026 это release candidate), <a href="https://cncf.io/blog/2024/09/18/openmetrics-is-archived-merged-into-prometheus">CNCF об архивации OpenMetrics</a>, <a href="https://www.cncf.io/blog/2022/01/31/cncf-archives-the-opentracing-project/">CNCF об OpenTracing</a>, <a href="https://opentelemetry.io/blog/2023/sunsetting-opencensus/">Sunsetting OpenCensus</a>, <a href="https://opentelemetry.io/blog/2026/otel-grad-now-what/">OpenTelemetry Has Graduated</a>, <a href="https://opentelemetry.io/docs/specs/otel/compatibility/prometheus_and_openmetrics/">OTel, совместимость с Prometheus</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Половина сервисов отдаёт <code>/metrics</code> через клиент Prometheus. Вторую половину перевели на OTel SDK, она шлёт OTLP в Collector, а тот пишет в ту же VictoriaMetrics. Общий график запросов в секунду упал вдвое, ошибок доставки нет. Назови две причины из этого урока и скажи, как их различить.</p>
+<details><summary>Показать ответ</summary><p>Первая: разные имена. Новые сервисы пишут ту же величину под именем из соглашений OTel, и запрос по старому имени их не находит. Проверяется поиском рядов по <code>job</code> переведённого сервиса без указания имени метрики. Вторая: дельты. Ряд находится по имени, но значения не растут, а скачут около прироста за интервал, и <code>rate()</code> даёт неверное число. Проверяется просмотром исходных точек: накопленный счётчик между перезапусками только растёт.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const C={prom:`# HELP http_requests_total Обработанные запросы.
+# TYPE http_requests_total counter
+http_requests_total{code="200"} 1027`,
+om:`# HELP http_requests Обработанные запросы.
+# TYPE http_requests counter
+http_requests_total{code="200"} 1027 # {trace_id="8407a6…"} 1
+http_requests_created{code="200"} 1798440000.5
+# EOF`,
+otlp:`{ "resource": { "attributes": {
+      "service.name": "checkout",
+      "k8s.pod.name": "checkout-7d9f" } },
+  "scope": { "name": "shop/http" },
+  "metric": {
+    "name": "http.requests",
+    "unit": "{request}",
+    "sum": {
+      "aggregationTemporality": "CUMULATIVE",
+      "isMonotonic": true,
+      "dataPoints": [ {
+        "startTimeUnixNano": "1798440000500000000",
+        "timeUnixNano": "1798443600000000000",
+        "asInt": "1027",
+        "attributes": { "code": "200" } } ] } } }`};
+const H=['Тип: это счётчик','Когда счётчик начался','Ссылка на пример трассы','Кто источник','Накоплено или прирост'],
+ V={prom:[1,0,0,0,0],om:[1,1,1,0,0],otlp:[1,1,1,1,1]},
+ M={prom:'Источника в тексте нет: метки <code>job</code> и <code>instance</code> добавит сборщик, потому что он знает, кого опрашивал. Что значение накопленное, тоже нигде не написано, это общее правило Prometheus.',
+ om:'Формат остался текстом для опроса, но стал строже. По <code># EOF</code> сборщик отличает полный ответ от оборванного. Источник по-прежнему определяет сборщик.',
+ otlp:'Сообщение отправляют, а не забирают, поэтому оно само говорит, от кого пришло, и описывает смысл числа. Пример трассы для точки тоже предусмотрен, здесь он опущен.'};
+const B=[['API библиотеки','Вызовы клиентской библиотеки Prometheus или API OpenTelemetry. По сети ничего не идёт. Если библиотека вызывает только OTel API, приложение само решает, куда отправлять данные, и сторонний код не тянет за собой конкретную систему.'],
+['Текст /metrics или OTLP','При опросе работает текст Prometheus или OpenMetrics: сборщик в заголовке Accept перечисляет понятные ему форматы. При отправке работает OTLP по gRPC или HTTP.'],
+['OTLP или remote_write','Collector переводит данные в то, что принимает хранилище. Перевод между моделями чаще всего происходит здесь, и искать пропавшие метки и странные имена нужно тоже здесь.'],
+['remote_write','Собственный протокол Prometheus для передачи точек во внешнее хранилище. Это не OpenMetrics и не OTLP: в нём идут готовые ряды с метками, сжатые пачками.'],
+['PromQL через HTTP','Язык запросов не стандартизован ни OpenMetrics, ни OpenTelemetry. Его роль играет HTTP API Prometheus, и поэтому Grafana одинаково говорит с Prometheus и с VictoriaMetrics.']];
+const T=[['2012','Prometheus начинают писать в SoundCloud.'],['2016','Prometheus приходит в CNCF. Туда же приходит OpenTracing, общий API для трасс.'],['2018','Google открывает OpenCensus, библиотеки метрик и трасс. OpenMetrics принят в песочницу CNCF.'],['2019','OpenTracing и OpenCensus объявляют о слиянии в OpenTelemetry.'],['2022','OpenTracing отправлен в архив.'],['2023','Прекращена поддержка OpenCensus.'],['2024','OpenMetrics закрыт как отдельный проект и влит в Prometheus. Выходит Prometheus 3.0.'],['2026','OpenTelemetry получает в CNCF статус graduated. OpenMetrics 2.0 доходит до release candidate.']];
+$('time').innerHTML=T.map(([y,t])=>`<div><b>${y}</b>${t}</div>`).join('');
+ui({f:'prom',b:1},st=>{
+  const f=C[st.f]?st.f:'prom';$('code').textContent=C[f];$('msg').innerHTML=M[f];
+  $('have').innerHTML=H.map((h,i)=>`<li><b class="${V[f][i]?'pos':'neg'}">${V[f][i]?'✓':'–'}</b><span>${h}${V[f][i]?'':'<span class="sm">: в сообщении нет</span>'}</span></li>`).join('');
+  $('bt').textContent=B[st.b][0];$('bm').textContent=B[st.b][1];
+});
+}</script></body></html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Состояния потока и планировщик</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как планировщик Linux делит процессор между потоками. Читатель добавляет вычисляющие потоки и ядра и видит на временной диаграмме, сколько запрос считает, ждёт процессор и спит на диске, рядом настоящий замер на Linux 6.18. Тёмно-зелёная диаграмма. Run queue, on-CPU, off-CPU, context switch, EEVDF, schedstat.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.gl{display:grid;gap:7px;margin:14px 0}.gl div{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr);gap:10px;align-items:center;font-size:15px}.gl .tr{gap:0;height:28px}
+.tr .wait{background:var(--cor)}.tr .sleep{background:var(--line)}
+</style></head><body>
+<header><div class="in">
+<h1>Медленный запрос чаще ждёт, чем считает</h1>
+<p>Запросу нужно 12 мс процессора, затем 20 мс чтения с диска и ещё 12 мс процессора. Итого 44 мс, если никто не мешает. Добавь соседей, которые непрерывно считают, и посмотри, куда уходит время.</p>
+<div class="two"><div>
+<label class="ctl"><b>Соседей, занятых вычислениями: <span id="bv"></span></b><input type="range" min="0" max="6" data-r="b"></label>
+<div class="ctl"><b>Ядер</b><div class="btn" data-k="c"><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button></div></div>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="wall"></b><span>длился запрос</span></div><div><b id="wt"></b><span>из них ждал процессор</span></div><div><b id="ut"></b><span>загрузка ядер за это время</span></div></div></div>
+<div class="gl" id="gl"></div>
+<p class="key"><span><i></i>на процессоре</span><span><i class="hot"></i>готов, но ждёт очереди</span><span><i class="dim"></i>спит, ждёт диск</span></p>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что происходит с потоком</h2>
+<p>Проследим за запросом. Его обслуживает поток, а поток для ядра Linux — единица, которой выдают процессор. В каждый момент он в одном из трёх положений.</p>
+<ol>
+<li><strong>Выполняется.</strong> Ядро процессора исполняет его инструкции.</li>
+<li><strong>Готов к выполнению.</strong> Ему ничего не мешает считать, кроме того, что все ядра заняты. Он стоит в <strong>очереди выполнения</strong> (run queue), у каждого ядра она своя.</li>
+<li><strong>Спит.</strong> Он сам попросил о чём-то медленном: прочитать блок с диска, дождаться сетевого ответа, захватить занятый mutex. Процессор ему сейчас не нужен.</li>
+</ol>
+<p>Между вторым и третьим огромная разница. Спящему потоку новые ядра не помогут, готовому помогут сразу. А для пользователя оба выглядят одинаково: запрос медленный.</p>
+<h3>Буквы в ps и top</h3>
+<dl>
+<dt><code>R</code></dt><dd>Выполняется <em>или</em> готов. Ядро не различает их в этой букве, поэтому по одному <code>R</code> нельзя сказать, считает поток или стоит в очереди.</dd>
+<dt><code>S</code></dt><dd>Спит, и его можно разбудить сигналом. Обычное состояние сервера, который ждёт запрос.</dd>
+<dt><code>D</code></dt><dd>Спит так, что обычный сигнал его не разбудит, чаще всего в ожидании диска. Именно эти потоки Linux добавляет в load average.</dd>
+<dt><code>T</code>, <code>Z</code></dt><dd>Остановлен, например отладчиком, и завершён, но ещё не забран родителем.</dd>
+</dl>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как планировщик выбирает следующего</h2>
+<p>На одно ядро претендуют пять готовых потоков. Планировщик даёт одному поработать несколько миллисекунд, затем прерывает его и ставит другого. Это повторяется сотни раз в секунду и создаёт впечатление, что все работают одновременно, только медленнее.</p>
+<p>Начиная с ядра 6.6 обычные потоки обслуживает алгоритм EEVDF. Он хранит для каждого потока <strong>отставание</strong> (lag): сколько времени тот недополучил относительно справедливой доли. К выбору допускаются только те, кто не обогнал свою долю, а среди них выигрывает поток с ближайшим виртуальным сроком. Чем короче запрошенный отрезок, тем ближе срок. Поэтому поток, который часто просыпается ненадолго, обычно получает процессор быстрее того, кто считает без остановки. В симуляторе выше этого нет: он просто раздаёт отрезки по 4 мс по кругу.</p>
+<h3>Замер вместо веры</h3>
+<p>Я привязал к одному ядру один, два и четыре потока с бесконечным циклом и ещё один, который каждые 10 мс просыпается на мгновение. Через 2 секунды ядро само сообщило, сколько каждый работал и сколько ждал.</p>
+<div class="bars" id="real"></div>
+<p>Загрузка ядра во всех трёх опытах 100%. По ней нельзя понять, что в последнем каждый поток три четверти времени простоял. Поток, который просто просыпался на мгновение, при четырёх соседях накопил 323 мс ожидания, а при одном — 4 мс.</p>
+<p class="sm">Linux 6.18, <code>CONFIG_HZ=250</code>, виртуальная машина, по одному прогону. Доли устойчивы, точные миллисекунды на другой машине будут другими. Остаток до 2 секунд занимает просыпающийся поток.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Переключение контекста</h2>
+<p>Чтобы сменить поток, ядро сохраняет регистры одного и загружает регистры другого. Сама операция занимает порядка микросекунды. Дороже то, что происходит потом: новый поток находит в кешах процессора чужие данные и первое время ходит в память.</p>
+<div class="two"><div><h3>Добровольное</h3><p>Поток сам уснул: читает из сокета, ждёт mutex. Таких переключений много у сервера, который общается с сетью, и это нормально. Просыпающийся поток из опыта сделал их 199 за 2 секунды.</p></div>
+<div><h3>Вынужденное</h3><p>Поток хотел работать дальше, но его сняли с процессора. Быстрый рост этого числа говорит о борьбе за ядра. В опыте с двумя вычислителями у каждого накопилось около 290 таких, а добровольных ни одного.</p></div></div>
+<p>Счётчики лежат в <code>/proc/&lt;pid&gt;/status</code>, в строках <code>voluntary_ctxt_switches</code> и <code>nonvoluntary_ctxt_switches</code>. Общее число по машине — поле <code>ctxt</code> в <code>/proc/stat</code>. Само по себе большое число ни о чём не говорит. Смотрят на скорость роста, сравнивают со вчерашним днём и ищут, какой из двух видов вырос.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>On-CPU и off-CPU: две половины одного запроса</h2>
+<p>Время запроса целиком делится на две части. Пока он на процессоре, спрашивают «какой код?». Пока нет — «чего ждём?». Это разные инструменты.</p>
+<dl>
+<dt>On-CPU</dt><dd>Обычный CPU-профиль прерывает поток сотню раз в секунду и записывает стек. Спящий поток не прерывают, поэтому его ожидание в профиль <strong>не попадает вовсе</strong>. Если запрос длился 500 мс, а в профиле на него 20 мс, это не ошибка, а подсказка.</dd>
+<dt>Ожидание процессора</dt><dd>Файл <code>/proc/&lt;pid&gt;/schedstat</code> содержит три числа: наносекунды на процессоре, наносекунды в очереди и число полученных отрезков. Из него взят график выше.</dd>
+<dt>Off-CPU</dt><dd>Время сна с указанием стека, на котором поток уснул. Его снимают трассировкой планировщика, например через eBPF. Mutex, диск и сеть различаются по стеку.</dd>
+</dl>
+<h3>В Go планировщиков два</h3>
+<p>Горутина ждёт сначала, пока планировщик Go даст ей поток, а потом, пока ядро даст потоку процессор. Первую очередь ядро не видит: для него горутин не существует. Её показывает метрика <code>/sched/latencies:seconds</code> из пакета <code>runtime/metrics</code>. Поэтому нулевое ожидание в <code>schedstat</code> ещё не значит, что горутины не стоят в очереди.</p>
+<p class="sm">Источники: <a href="https://docs.kernel.org/6.16/scheduler/sched-eevdf.html">Linux, EEVDF Scheduler</a>, <a href="https://docs.kernel.org/scheduler/sched-stats.html">Linux, Scheduler Statistics</a>, <a href="https://man7.org/linux/man-pages/man5/proc_stat.5.html">proc_stat(5)</a>, <a href="https://www.brendangregg.com/offcpuanalysis.html">Brendan Gregg, Off-CPU Analysis</a>, <a href="https://pkg.go.dev/runtime/metrics">Go, runtime/metrics</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Запрос стал длиться 300 мс вместо 60. CPU-профиль сервиса не изменился. За один запрос <code>schedstat</code> показывает 40 мс на процессоре и 5 мс в очереди, а число вынужденных переключений не растёт. Поможет ли добавить ядра и где искать дальше?</p>
+<details><summary>Показать ответ</summary><p>Не поможет. На процессоре и в очереди за процессором прошло 45 мс из 300, значит, остальные 255 мс поток спал. Искать надо, чего он ждал: снять off-CPU-стеки или разложить запрос трассой на обращения к базе, диску и блокировкам. Неизменный CPU-профиль с этим согласуется, ведь сна он не показывает. Для Go стоит ещё проверить <code>/sched/latencies:seconds</code>: горутина могла ждать потока внутри runtime.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Упрощённый планировщик: общая очередь, отрезки по 4 мс, выбор по кругу.
+self.simulate=(b,c)=>{
+  const Q=4,T=Array.from({length:b+1},(_,i)=>({id:i,st:'R',log:[],cpu:i?1e9:12,phase:0,io:0}));
+  let run=[],q=[...T.slice(1),T[0]],t=0;
+  while(t<1000){
+    while(run.length<c&&q.length){const x=q.shift();x.left=Q;run.push(x)}
+    for(const x of T)x.log.push(run.includes(x)?'r':q.includes(x)?'w':'s');
+    t++;
+    const io=T[0].io;if(io&&--T[0].io===0){T[0].cpu=12;q.push(T[0])}
+    for(const x of [...run]){x.cpu--;x.left--;if(!x.id&&x.cpu===0){run=run.filter(y=>y!==x);if(x.phase++===0)x.io=20;else return{T,t}}else if(x.left===0){run=run.filter(y=>y!==x);q.push(x)}}
+  }
+  return{T,t}};
+const runs=l=>{const r=[];for(const c of l){const p=r[r.length-1];if(p&&p[0]===c)p[1]++;else r.push([c,1])}return r};
+ui({b:3,c:1},st=>{
+  const {T,t}=simulate(st.b,st.c),l=T[0].log,w=l.filter(x=>x==='w').length,busy=T.reduce((s,x)=>s+x.log.filter(y=>y==='r').length,0);
+  const cl={r:'',w:'wait',s:'sleep'};
+  $('bv').textContent=st.b;$('wall').textContent=t+' мс';$('wt').textContent=w+' мс';$('wt').className=w?'neg':'pos';$('ut').textContent=num(busy/(t*st.c)*100)+'%';
+  $('gl').innerHTML=T.map((x,i)=>`<div><b>${i?'Сосед '+i:'Наш запрос'}</b><span class="tr">${runs(x.log).map(([c,n])=>`<i class="${cl[c]}" style="width:${n/t*100}%"></i>`).join('')}</span></div>`).join('');
+  $('msg').textContent=!st.b?'Соседей нет. 24 мс запрос считает и 20 мс спит, пока диск читает. Очереди нет.':w?`Работы у запроса не прибавилось: те же 24 мс на процессоре и 20 мс на диске. Ещё ${w} мс он был готов считать, но ядра занимали другие.`:`Свободного ядра хватило, запрос не ждал. ${st.c>1?'Соседи есть, но они ему не мешают.':''}`;
+});
+$('real').innerHTML=[[1,1993,2,'1993 мс работал, 2 мс ждал'],[2,998,1001,'по 998 мс работал, по 1001 мс ждал'],[4,499,1498,'по 499 мс работал, по 1498 мс ждал']].map(([n,r,w,t])=>bar(n===1?'1 поток':n===2?'2 потока, каждый':'4 потока, каждый',t,[[r/20],[w/20,'hot']])).join('');
+}</script></body></html>

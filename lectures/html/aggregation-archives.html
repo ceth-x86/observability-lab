@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Агрегация и фиксированные архивы</title>
+<meta name="claude:search" content="Интерактивный урок на русском об иерархической агрегации метрик и архивах фиксированного размера в стиле RRDtool. Читатель меняет длину всплеска, шаг архива и функцию свёртки и видит, как пик исчезает со среднего графика, а затем складывает проценты двух кластеров и получает неверный ответ. Тёмно-зелёный график. Downsampling, rollup, RRA, xff, Thanos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.ring{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}.ring i{font:600 14px/1 inherit;font-style:normal;height:40px;display:grid;place-items:center;background:var(--soft);border-radius:4px}.soft .ring i{background:var(--bg)}.ring .now{background:var(--acc);color:var(--bg)}
+@media(max-width:560px){.ring{grid-template-columns:repeat(6,minmax(0,1fr))}}
+</style></head><body>
+<header><div class="in">
+<h1>Сводка экономит место, а платит подробностями</h1>
+<p>Час загрузки CPU, измеренной раз в 10 секунд. Обычно около 30%, но в середине был всплеск до 100%. Архив хранит не каждое измерение, а одно число на шаг. Меняй шаг и функцию и следи, что останется от всплеска.</p>
+<svg id="pl" height="230" role="img" aria-label="Исходный ряд и его свёртка"></svg>
+<p class="key"><span><i class="dim"></i>исходные 360 точек</span><span><i class="hot"></i>то, что сохранил архив</span></p>
+<div class="two" style="margin-top:16px"><div>
+<div class="ctl"><b>Шаг архива</b><div class="btn" data-k="s"><button data-v="1">10 с</button><button data-v="6">1 мин</button><button data-v="30">5 мин</button><button data-v="180">30 мин</button></div></div>
+<div class="ctl"><b>Что сохранить за шаг</b><div class="btn" data-k="f"><button data-v="avg">среднее</button><button data-v="max">максимум</button><button data-v="min">минимум</button><button data-v="last">последнее</button></div></div>
+</div><div>
+<label class="ctl"><b>Длина всплеска: <span id="lv"></span></b><input type="range" min="1" max="60" data-r="l"></label>
+<div class="figs"><div><b id="pk"></b><span>самое большое число в архиве</span></div><div><b id="pt"></b><span>точек на час</span></div></div>
+</div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Архив, который не растёт</h2>
+<p>В 1999 году вышел RRDtool, и его идея до сих пор видна в каждой системе хранения метрик. Свежие данные нужны подробно, старые грубо, а место на диске хочется знать заранее. Поэтому файл создают сразу в полном размере и дальше только перезаписывают.</p>
+<p>Внутри лежит несколько <strong>круговых архивов</strong> (round robin archive, RRA). Каждый — массив из заданного числа строк и указатель на самую старую. Нажми «Следующая точка» больше двенадцати раз: тринадцатая запись встанет на место первой.</p>
+<div class="ring" id="ring"></div>
+<div class="btn" style="margin-top:12px"><button id="nx" class="p">Следующая точка</button><button id="n5">Ещё 5</button></div>
+<p class="msg" id="rmsg" aria-live="polite"></p>
+<p>Запись всегда стоит одинаково, уборка старых данных не нужна, диск не переполнится. Обратная сторона та же: расширить архив задним числом нельзя, данных для него уже нет.</p>
+<h3>Считаем размер</h3>
+<pre><code>10 с   на 6 часов    6 × 3600 / 10        =   2 160 точек
+1 мин  на 7 дней     7 × 1440             =  10 080
+5 мин  на 1 год      365 × 288            = 105 120
+                                    всего = 117 360 точек × 8 байт ≈ 0,94 МБ
+
+10 с   на 1 год      365 × 8 640          = 3 153 600 точек × 8 байт ≈ 25 МБ</code></pre>
+<p>Разница в 27 раз на один ряд и одну функцию. Если хранить и среднее, и максимум, выигрыш вдвое меньше. Современная TSDB сжимает точку примерно до одного-двух байт, поэтому хранит исходные данные гораздо дольше и к сводкам прибегает позже. Но для запроса «график за год» дело не только в диске: три миллиона точек нужно ещё прочитать.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как точка попадает в архив</h2>
+<p>Проследим одно обновление. Приложение прислало значение в 12:00:07. RRDtool приводит его к ровной сетке с базовым шагом и получает <strong>первичную точку</strong>. Когда для архива с шагом 5 минут накопилось 30 первичных точек, функция свёртки превращает их в одну <strong>сводную</strong>, и она занимает следующую строку. Каждый архив считается прямо из первичных точек, а не из соседнего архива.</p>
+<h3>А если части точек нет</h3>
+<p>Из 30 точек пришло 12. Можно ли считать среднее? RRDtool не решает за тебя: у каждого архива есть параметр <code>xff</code>, допустимая доля неизвестных точек. При <code>xff = 0,5</code> разрешено потерять до половины. Здесь потеряно 60%, и вся сводная точка станет неизвестной. Без такого правила среднее по двум точкам выглядело бы на графике так же уверенно, как по тридцати.</p>
+<h3>Какую функцию хранить</h3>
+<dl>
+<dt>Gauge</dt><dd>Одного среднего мало: пик в 40 секунд в пятиминутном среднем превращается в скромный бугорок. Нужны минимум и максимум, а для верного пересчёта в более крупный шаг ещё сумма и число точек.</dd>
+<dt>Counter</dt><dd>Нужен прирост с учётом сбросов. Среднее накопленных значений счётчика ничего не означает.</dd>
+<dt>Задержка</dt><dd>Корзины гистограммы: они складываются и по времени, и по экземплярам. Готовый p99 свернуть нельзя ни средним, ни максимумом так, чтобы снова получился p99.</dd>
+</dl>
+<p>Thanos при прореживании хранит для каждого окна пять рядов: count, sum, min, max и counter. VictoriaMetrics оставляет в интервале последнюю точку. Для счётчика этого достаточно, а для Gauge означает кнопку «последнее» в симуляторе: пик попадёт в архив, только если пришёлся на конец шага.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Та же потеря, но в пространстве</h2>
+<p>Сворачивать можно не только время. Экземпляры складывают в кластер, кластеры в регион, регионы в общую картину. Каждый уровень уменьшает число рядов и стирает ответ на вопрос «где именно». Но есть ошибка похуже потери деталей: неверное число. Два кластера, у каждого своя доля ошибок. Меняй трафик первого.</p>
+<label class="ctl"><b>Кластер A, запросов: <span id="av"></span>, из них 10% с ошибкой</b><input type="range" min="1" max="100" data-r="a"></label>
+<div class="bars" id="agg"></div>
+<p class="msg" id="amsg" aria-live="polite"></p>
+<p>Среднее процентов не знает, сколько запросов стоит за каждым процентом. Поэтому между уровнями передают то, что <strong>складывается</strong>: число ошибок и число запросов, <code>sum</code> и <code>count</code>, корзины гистограммы. Делят один раз, на самом верху.</p>
+<pre><code># на уровне кластера сохраняем слагаемые
+- record: cluster:http_errors:rate5m
+  expr: sum by (cluster) (rate(http_requests_total{code=~"5.."}[5m]))
+- record: cluster:http_requests:rate5m
+  expr: sum by (cluster) (rate(http_requests_total[5m]))
+
+# на глобальном уровне делим
+sum(cluster:http_errors:rate5m) / sum(cluster:http_requests:rate5m)</code></pre>
+<p>Порядок операций важен и для счётчиков: сначала <code>rate</code>, потом <code>sum</code>. Если сложить счётчики нескольких pod, а один перезапустился, сумма упадёт. <code>rate</code> примет это падение за сброс всей суммы и нарисует всплеск, которого не было.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что решить до того, как сворачивать</h2>
+<ul>
+<li><strong>Какой вопрос останется без ответа.</strong> Свёртка необратима. Если через месяц спросят «на каком узле», а метки <code>instance</code> уже нет, данные не вернуть.</li>
+<li><strong>Где хранить подробности и сколько.</strong> Обычная схема: подробные данные рядом с источником на часы или дни, сводка в общем хранилище на год. Расследование должно успеть уложиться в первый срок.</li>
+<li><strong>Что делать с опоздавшими точками.</strong> Сводка за 12:00–12:05 уже записана, а в 12:07 пришла точка за 12:03. Её можно учесть с пересчётом, отбросить или принять, что сводка и исходные данные разойдутся. Молча получится третье.</li>
+<li><strong>Как подписать график.</strong> Панель «CPU за год» со средними по 5 минутам показывает не загрузку, а среднюю загрузку. Рядом с ней стоит держать линию максимума.</li>
+</ul>
+<p class="sm">Источники: <a href="https://man.archlinux.org/man/extra/rrdtool/rrdcreate.1.en">rrdcreate(1)</a> (RRA, xff, размер файла), <a href="https://prometheus.io/docs/practices/rules/">Prometheus, Recording rules</a>, <a href="https://thanos.io/tip/components/compact.md/">Thanos, Compactor</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#downsampling">VictoriaMetrics, Downsampling</a>. Ряд в симуляторе придуман.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Архив хранит пятиминутный максимум загрузки CPU отдельно для каждого из десяти узлов. Команда складывает эти десять чисел, делит на десять и подписывает график «пиковая загрузка кластера». Почему число может оказаться завышенным?</p>
+<details><summary>Показать ответ</summary><p>Максимумы узлов могли случиться в разные секунды одного пятиминутного окна. Если узлы по очереди на 30 секунд уходили в 100%, у каждого максимум 100%, и среднее максимумов тоже 100%, хотя в любой момент кластер был загружен примерно на десятую часть. Чтобы получить пик кластера, сначала складывают загрузку узлов в каждый момент времени, а потом берут максимум по времени. После свёртки по времени это уже невозможно.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const N=360,base=t=>30+4*Math.sin(t/7)+2*Math.sin(t/2.3);
+const st={s:30,f:'avg',l:4,a:10,w:0};
+self.series=l=>Array.from({length:N},(_,t)=>t>=184&&t<184+l?100:base(t));
+const F={avg:a=>a.reduce((x,y)=>x+y)/a.length,max:a=>Math.max(...a),min:a=>Math.min(...a),last:a=>a[a.length-1]};
+self.roll=(d,s,f)=>{const r=[];for(let i=0;i<d.length;i+=s)r.push(F[f](d.slice(i,i+s)));return r};
+const FN={avg:'Среднее',max:'Максимум',min:'Минимум',last:'Последнее значение'};
+function plot(){
+  const w=$('pl').clientWidth||800,L=44,x=t=>L+(w-L)*t/N,y=v=>14+(1-v/100)*180,d=series(st.l),r=roll(d,st.s,st.f);
+  let raw='',arc='';d.forEach((v,t)=>raw+=(t?'L':'M')+x(t).toFixed(1)+' '+y(v).toFixed(1));
+  r.forEach((v,i)=>arc+=(i?'L':'M')+x(i*st.s).toFixed(1)+' '+y(v).toFixed(1)+'L'+x(Math.min(N,(i+1)*st.s)).toFixed(1)+' '+y(v).toFixed(1));
+  $('pl').innerHTML=[0,50,100].map(v=>`<line x1="${L}" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".5"/><text x="0" y="${y(v)+5}" font-size="14" fill="var(--mut)">${v}%</text>`).join('')+
+    (w<560?[0,20]:[0,20,40]).map(m=>`<text x="${x(m*6)}" y="222" font-size="14" fill="var(--mut)">${m} мин</text>`).join('')+`<text x="${w}" y="222" font-size="14" text-anchor="end" fill="var(--mut)">60 мин</text>`+
+    `<path d="${raw}" fill="none" stroke="var(--line)" stroke-width="2"/><path d="${arc}" fill="none" stroke="var(--cor)" stroke-width="3"/>`;
+  return r;
+}
+const go=ui(st,()=>{
+  const r=plot(),m=Math.max(...r),sec=st.l*10;
+  $('lv').textContent=sec<60?sec+' с':num(sec/60,sec%60?1:0)+' мин';$('pk').textContent=num(m)+'%';$('pk').className=m<70?'neg':'pos';$('pt').textContent=r.length;
+  $('msg').textContent=st.s===1?'Архив совпадает с исходными данными: ничего не потеряно и ничего не сэкономлено.':`${FN[st.f]} за шаг. ${m>95?(st.f==='avg'||st.f==='last'||st.f==='min'?'Пик сохранился, потому что целиком занял хотя бы один шаг или попал в нужную точку.':'Пик виден, но архив не скажет, длился он 10 секунд или весь шаг.'):m<42?'Всплеска на графике больше нет. По архиву этот час был спокойным.':`От 100% осталось ${num(m)}%. Порог алерта на 80% по этим данным не сработал бы.`}`;
+  const w=st.w,from=Math.max(1,w-11);
+  $('ring').innerHTML=Array.from({length:12},(_,i)=>{let v=w-((w-1-i)%12+12)%12;return`<i class="${w&&i===(w-1)%12?'now':''}">${w&&v>0?v:''}</i>`}).join('');
+  $('rmsg').textContent=w?`Записано точек: ${w}. В архиве доступны с ${from}-й по ${w}-ю.${w>12?` Первые ${w-12} перезаписаны навсегда.`:''}`:'Архив пуст, но файл уже занимает полный размер.';
+  const A=st.a*100,ea=A*.1,B=10000,eb=100,t=(ea+eb)/(A+B)*100;
+  $('av').textContent=num(A);
+  $('agg').innerHTML=bar('Кластер A',`${num(ea)} из ${num(A)}, 10%`,[[100]])+bar('Кластер B',`${num(eb)} из ${num(B)}, 1%`,[[10]])+bar('Среднее двух процентов','5,5%',[[55,'hot']])+bar('Настоящая доля ошибок',`${num(ea+eb)} из ${num(A+B)}, ${num(t,2)}%`,[[t*10]]);
+  $('amsg').textContent=A===B?'Трафик одинаковый, и только поэтому среднее процентов совпало с правдой.':`Среднее процентов всегда 5,5%, хотя на деле ${num(t,2)}%. Ошибка в ${num(5.5/t,1)} раза.`;
+});
+$('nx').onclick=()=>{st.w++;go()};$('n5').onclick=()=>{st.w+=5;go()};
+const ro=new ResizeObserver(plot);ro.observe($('pl'));
+}</script></body></html>

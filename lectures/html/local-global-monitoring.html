@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Локальный и глобальный мониторинг</title>
+<meta name="claude:search" content="Интерактивный урок на русском о локальной автономии и глобальном слое мониторинга. Читатель выбирает схему и отказ и видит, кто заметит аварию, что останется в истории и где появится дыра, затем проходит по шагам опыт, в котором 50 ошибок не оставили следов, и примеряет шесть вопросов для оценки архитектуры. Тёмно-зелёная схема. Remote_write, WAL, failure domain.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.map{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:stretch;align-content:start}
+.zone{border:1.5px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:8px;align-content:start}.zone>b{font-size:15px}
+.nd{border:1.5px solid var(--acc);border-radius:6px;padding:9px 12px;font-size:15px;font-weight:600}.nd.x{border:2px dashed var(--cor);color:var(--bad)}.nd.x::after{content:" — недоступен";font-weight:400}.nd.no{opacity:.45;border-style:dotted}
+.wan{grid-column:1/-1;font-size:15px;text-align:center;border-radius:6px;padding:8px;background:var(--soft)}.wan.x{color:var(--bad);outline:2px dashed var(--cor)}
+.ev{border-top:1.5px solid var(--line);padding:10px 0;display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}.ev.off{opacity:.35}.ev b:first-child{color:var(--acc)}
+</style></head><body>
+<header><div class="in">
+<h1>Мониторинг не должен падать вместе с тем, за чем следит</h1>
+<p>Сервисы работают в регионе. Следить за ними можно оттуда же, из общего центра или с двух уровней сразу. Выбери схему, потом сломай что-нибудь и посмотри, кто узнает об аварии.</p>
+<div class="two"><div>
+<div class="ctl"><b>Схема</b><div class="btn" data-k="d"><button data-v="c">Только центр</button><button data-v="l">Только регион</button><button data-v="b">Регион и центр</button></div></div>
+<div class="ctl"><b>Что сломалось</b><div class="btn" data-k="x"><button data-v="n">ничего</button><button data-v="w">связь с центром</button><button data-v="g">центр</button><button data-v="r">весь регион</button></div></div>
+<label class="ctl"><b>Отказ длится: <span id="hv"></span></b><input type="range" min="10" max="360" step="10" data-r="h"></label>
+</div><div class="map" id="map"></div></div>
+<div class="figs"><div><b id="a1"></b><span>алерт о сбое сервиса</span></div><div><b id="a2"></b><span>общая картина во время отказа</span></div><div><b id="a3"></b><span>дыра в общей истории после</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что даёт каждый уровень</h2>
+<p><strong>Региональный Prometheus</strong> стоит рядом с сервисами. Чтобы заметить ошибку, ему нужны только он сам, сеть внутри региона и диск. Обрыв связи с внешним миром на его работу не влияет. Взамен у тебя столько независимых серверов, сколько регионов: столько же обновлений, конфигураций и поводов для расхождения. И ни один не ответит на вопрос «сколько ошибок у нас всего».</p>
+<p><strong>Глобальное хранилище</strong> отвечает именно на такие вопросы: общий SLO, сравнение регионов, график за год. Но между ним и сервисами лежит длинная цепочка. Чем она длиннее, тем выше шанс, что оборвётся она, причём во время той самой аварии, которая рвёт и всё остальное.</p>
+<p>Поэтому роли делят. Срочное решение принимают там, где данные рождаются, а медленные и широкие вопросы задают центру. Правило простое: <strong>алерт, который будит человека, не должен зависеть от сети длиннее, чем сам сервис</strong>.</p>
+<h3>Два часа, о которых стоит знать</h3>
+<p>Prometheus отправляет точки в центр из своего журнала на диске (WAL). Если центр недоступен, точки ждут в журнале. Но журнал не бесконечен: документация обещает доставку без потерь, если приёмник лежит не дольше двух часов. Потом журнал сжимается, и неотправленное в центр уже не попадёт. Протяни ползунок за 120 минут. В самом регионе история при этом цела, она лежит в локальной базе весь срок хранения.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Пятьдесят ошибок, которых не было</h2>
+<p>В лабораторной четвёртой недели этот сценарий проигран на настоящем стенде: три сервиса на Go, Prometheus, VictoriaMetrics, Collector и Grafana. Во время опыта всю систему наблюдения остановили и отправили 50 запросов с внесённой ошибкой. Пройди по шагам.</p>
+<div class="btn"><button id="bk">Назад</button><button id="fw" class="p">Дальше</button></div>
+<div id="ev" style="margin-top:14px"></div>
+<p class="msg" id="em" aria-live="polite"></p>
+<p>Графики после восстановления зелёные, и это честный ответ хранилища: ошибок в нём действительно нет. Зелёный цвет говорит «мне ничего плохого не известно», а читают его как «ничего плохого не было».</p>
+<h3>Что бы спасло следы</h3>
+<ul>
+<li>Строка в локальном логе с <code>trace_id</code> и причиной. Лог на диске узла пережил бы перезапуск приложения и не нуждался в Collector.</li>
+<li>Очередь на диске у отправителя трасс вместо очереди в памяти.</li>
+<li>Опрос счётчиков кем-то, кто не остановился вместе с остальными. Счётчик ошибок стоял на 50, но спросить его до перезапуска было некому.</li>
+</ul>
+</div></section>
+
+<section><div class="in">
+<h2>Копия спасает, только если ломается отдельно</h2>
+<p>Два одинаковых Prometheus кажутся надёжнее одного. Пусть каждый недоступен 1% времени. Если отказы независимы, оба лежат одновременно 0,01% времени. Но если они стоят на одном узле или получают одну конфигурацию, часть отказов общая. Подвигай эту часть.</p>
+<label class="ctl"><b>Доля общих отказов: <span id="cv"></span></b><input type="range" min="0" max="100" step="5" data-r="c"></label>
+<div class="bars" id="red"></div>
+<p class="msg" id="rm" aria-live="polite"></p>
+<p>Общее прячется в неожиданных местах: один диск, одна зона, один сертификат, один DNS, одна опечатка в правиле, разосланная всем копиям за минуту. Область, внутри которой всё ломается разом, называют <strong>доменом отказа</strong>. Прежде чем считать копии, посчитай домены.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Шесть вопросов к любой архитектуре</h2>
+<p>Названия продуктов меняются, а вопросы остаются. Ими можно разобрать и схему из лабораторной, и кластер VictoriaMetrics, и чужую презентацию.</p>
+<dl>
+<dt>Как идут данные?</dt><dd>Отдельно путь записи и путь чтения. Они ломаются независимо: при сломанной записи графики открываются и показывают прошлое.</dd>
+<dt>Кто владеет состоянием?</dt><dd>Для каждого куска данных один ответ: где он лежит, сколько копий, переживёт ли перезапуск. «В памяти процесса» — тоже ответ, если он осознанный.</dd>
+<dt>Где очереди?</dt><dd>Ёмкость, место хранения и поведение при переполнении. Очередь в 2048 span при 100 span в секунду — это 20 секунд запаса.</dd>
+<dt>Что ломается вместе?</dt><dd>Домены отказа, и отдельно: переживёт ли мониторинг падение того, за чем он следит.</dd>
+<dt>Во что упрёмся при росте?</dt><dd>Число рядов, точек в секунду и узлов, которых касается один запрос. В лабораторной 12 рядов раз в 5 секунд дают 2,4 точки в секунду. Сто сервисов по 1000 рядов раз в 15 секунд дадут уже 6667.</dd>
+<dt>Кто это обслуживает?</dt><dd>Обновления, конфигурации, дежурство, деньги. Схема, которую некому сопровождать, хуже более простой.</dd>
+</dl>
+<p>Хороший ответ на каждый вопрос звучит как компромисс: что получили и чем заплатили. Если у решения нет минусов, вопрос задан не до конца.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/practices/remote_write">Prometheus, Remote write tuning</a> (два часа WAL), <a href="https://sre.google/sre-book/practical-alerting/">SRE Book, глава 10</a>, <a href="https://docs.victoriametrics.com/victoriametrics/cluster-victoriametrics/">VictoriaMetrics, Cluster version</a>. Опыт: <a href="https://github.com/ceth-x86/observability-lab/tree/main/labs/04_observability_stack_architecture_failure">04_observability_stack_architecture_failure</a>, числа взяты из <code>results/failure.json</code>. Отказы в первом симуляторе — модель.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>В каждом регионе стоят два Prometheus, оба пишут в общее хранилище. Все правила алертов вычисляет vmalert в центре, «чтобы не дублировать конфигурацию». Связь одного региона с центром пропала на 40 минут, и за это время там упала оплата. Что увидят люди сразу и что после восстановления связи?</p>
+<details><summary>Показать ответ</summary><p>Сразу никто не узнает об оплате: данные о ней есть в регионе, но правила там не вычисляются. В лучшем случае сработает отдельный алерт «из региона нет данных». После восстановления оба Prometheus дошлют точки из WAL, ведь 40 минут меньше двух часов, и на графике появится провал. Алерт задним числом при этом не придёт: vmalert вычисляет правила для текущего момента. Две копии не помогли, потому что общей была связь с центром. Критичные правила нужны внутри региона.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={d:'c',x:'w',h:180,step:0,c:20};
+const E=[['Стенд здоров. Контрольный запрос оставил трассу, её нашли в Collector.','Все три сервиса считают запросы, трассы доходят.'],
+['Prometheus, VictoriaMetrics, Collector и Grafana остановлены.','Приложения об этом не знают и продолжают работать.'],
+['50 запросов завершились ответом 503. Каждый клиент получил свой trace_id.','Счётчик <code>lab_errors_total</code> в каждом сервисе вырос до 50. Опросить его некому.'],
+['Приложения пытаются отправить трассы, ждут 2 секунды и выбрасывают их.','Повторы выключены. В каждом сервисе по 11 неудачных отправок, то есть потеряно 11 пачек.'],
+['Приложения перезапущены.','Счётчики ошибок снова равны 0. Последние следы были в памяти процессов.'],
+['Система наблюдения поднята. Найдено трасс инцидента: 0 из 50. Точек с ошибками в VictoriaMetrics: 0.','У клиентов на руках 50 идентификаторов, по которым ничего не находится.']];
+self.sim=(d,x,h)=>{
+  const seesLocal=d!=='c',center=d!=='l';let alert,view,gap;
+  if(x==='r'){alert=center?'есть':'нет';view=center?'без региона':'нет'}
+  else{alert=seesLocal||x==='n'?'есть':'нет';view=!center?'нет':x==='n'?'есть':x==='g'?'нет':'без региона'}
+  gap=!center?null:x==='n'?0:x==='r'?h:d==='c'?h:Math.max(0,h-120);
+  return{alert,view,gap}};
+const dur=m=>m<60?m+' мин':num(m/60,m%60?1:0)+' ч';
+const go=ui(st,()=>{
+  const {d,x,h}=st,r=sim(d,x,h),rx=x==='r'?' x':'',gx=x==='g'?' x':'';
+  $('hv').textContent=dur(h);
+  $('map').innerHTML=`<div class="zone"><b>Регион</b><div class="nd${rx}">Сервисы</div><div class="nd${d==='c'?' no':rx}">${d==='c'?'Своего мониторинга нет':'Prometheus и алерты'}</div></div><div class="zone"><b>Центр</b><div class="nd${d==='l'?' no':gx}">${d==='l'?'Центра нет':d==='c'?'Опрос, база, алерты':'Общая база'}</div></div><div class="wan${x==='w'?' x':''}">${x==='w'?'✕ связь оборвана':d==='l'?'связь не используется':'связь региона с центром работает'}</div>`;
+  $('a1').textContent=r.alert;$('a1').className=r.alert==='нет'?'neg':'pos';$('a2').textContent=r.view;$('a2').className=r.view==='есть'?'pos':'neg';
+  $('a3').textContent=r.gap===null?'истории нет':r.gap?dur(r.gap):'нет';$('a3').className=r.gap===0?'pos':'neg';
+  $('msg').textContent=x==='n'?(d==='l'?'Каждый регион видит себя, но сложить регионы вместе некому.':'Всё исправно. Схемы различаются только ценой, пока что-нибудь не сломается.'):
+   x==='r'?(d==='l'?'Мониторинг упал вместе с регионом. Сообщить об этом может только кто-то снаружи.':'Локальный мониторинг погиб вместе с регионом, и тут полезен центр: он замечает, что данные из региона перестали приходить.'):
+   d==='c'?'Сервисы, возможно, сломаны, но узнать об этом неоткуда: единственный наблюдатель отрезан или лежит. Пропущенные опросы потом не восстановить.':
+   d==='l'?'Регион ничего не заметил, он ни от кого не зависит. Но и общей картины не было никогда.':
+   r.gap?`Алерты работали всё время. Но отказ длился ${dur(h)}, а журнал бережёт неотправленное около двух часов, поэтому в общей истории останется дыра. В регионе данные есть.`:'Алерты работали всё время, а точки дождались в журнале и дошли до центра после восстановления.';
+  $('ev').innerHTML=E.map((e,i)=>`<div class="ev ${i>st.step?'off':''}"><b>${i+1}</b><span><b>${e[0]}</b><br>${i<=st.step?e[1]:''}</span></div>`).join('');
+  $('bk').disabled=!st.step;$('fw').disabled=st.step===5;
+  $('em').textContent=['Пока всё видно.','Наблюдение выключено раньше, чем случилась авария.','Доказательства существуют, но только в памяти.','Первая потеря: трассы.','Вторая потеря: счётчики.','Авария была, но в системе наблюдения её нет.'][st.step];
+  const c=st.c/100,both=1*c+(1-c)*(1-c)*1*.01;
+  $('cv').textContent=st.c+'%';
+  $('red').innerHTML=bar('Один сервер недоступен','1%',[[100]])+bar('Оба сразу',num(both,both<.1?3:2)+'%',[[both*100,'hot']]);
+  $('rm').textContent=st.c?`Общие отказы дают почти всё время простоя. Вторая копия сократила простой лишь до ${num(both,2)}% вместо 0,01%.`:'Отказы полностью независимы: вторая копия улучшила доступность в 100 раз. На практике такого почти не бывает.';
+});
+$('bk').onclick=()=>{st.step--;go()};$('fw').onclick=()=>{st.step++;go()};
+}</script></body></html>

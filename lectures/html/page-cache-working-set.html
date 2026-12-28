@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Page cache и рабочий набор</title>
+<meta name="claude:search" content="Интерактивный урок на русском о page cache, рабочем наборе и refault. Читатель меняет размер кеша и характер чтения и видит, как доля промахов и средняя задержка резко растут, когда нужные данные перестают помещаться, а RSS не меняется. Тёмно-зелёная карта файла и замер на Linux 6.18. Working set, LRU, workingset_refault_file, container_memory_working_set_bytes.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.fm{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px}.fm i{aspect-ratio:1;border-radius:2px;background:var(--soft)}.fm .h{background:var(--acc)}
+</style></head><body>
+<header><div class="in">
+<h1>RSS стоит на месте, а чтение замедлилось в 24 раза</h1>
+<p>Сервис читает файл на 256 MiB вызовом <code>read()</code>. Сколько данных удаётся взять из памяти, решает не он, а ядро. Уменьшай место для кеша и меняй порядок чтения.</p>
+<div class="two"><div>
+<label class="ctl"><b>Память под кеш файлов: <span id="cv"></span></b><input type="range" min="16" max="288" step="8" data-r="c"></label>
+<div class="ctl"><b>Как читает сервис</b><div class="btn" data-k="p"><button data-v="uni">любой кусок одинаково часто</button><button data-v="hot">90% обращений к 25% файла</button><button data-v="seq">по кругу от начала до конца</button></div></div>
+<div class="figs"><div><b id="hit"></b><span>обращений нашли данные в памяти</span></div><div><b id="lat"></b><span>среднее чтение 4 KiB</span></div><div><b id="rss">3 MiB</b><span>RSS процесса</span></div></div>
+</div><div><div class="fm" id="fm"></div><p class="sm" style="margin-top:8px">Клетка: 1 MiB файла. Светлые сейчас лежат в кеше.</p></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Память, которая ничья</h2>
+<p>Проследим один вызов <code>read()</code>. Сервис просит 4 KiB из середины файла. Ядро сначала смотрит, нет ли этой страницы в <strong>page cache</strong> — общем кеше файловых страниц, которым оно управляет само. Если есть, копирует её в буфер сервиса за долю микросекунды. Если нет, читает с диска, кладёт в кеш и потом копирует.</p>
+<p>Кеш занимает всю память, которая сейчас никому не нужна. Поэтому на здоровом сервере свободной памяти почти нет, и пугаться этого не надо: смотреть следует на <code>available</code>, а не на <code>free</code>. Но у щедрости есть условие. Как только память понадобится кому-то ещё, кеш отдадут первым, и никто не спросит, кому он был нужен.</p>
+<h3>read() и mmap() видны по-разному</h3>
+<dl>
+<dt><code>read()</code></dt><dd>Страница лежит в кеше ядра, в процесс попадает копия. В RSS кеш <strong>не входит</strong>.</dd>
+<dt><code>mmap()</code></dt><dd>Процесс видит ту же самую страницу кеша через своё адресное пространство. Копии нет, страница <strong>входит</strong> в RSS как файловая.</dd>
+</dl>
+<p>Значит, один и тот же сервис после замены способа чтения покажет другой RSS при том же расходе памяти. И наоборот: у сервиса на <code>read()</code> кеш может исчезнуть целиком, а график RSS останется ровной линией.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Замер: та же программа, меньше кеша</h2>
+<p>Программа прочитала файл на 256 MiB целиком, а затем сделала 200 000 случайных чтений по 4 KiB. Между прогонами менялся только лимит памяти её cgroup.</p>
+<div class="bars" id="real"></div>
+<p>RSS во всех четырёх прогонах был 3152 KiB, до последнего килобайта. Разница между лимитом 288 и 192 MiB выглядит на графике памяти как пустяк, а среднее чтение замедлилось в 13 раз.</p>
+<p>Проверим, сходится ли это. При лимите 192 MiB в кеше помещалось около 188 MiB, то есть 73% файла. Остальные 27% случайных обращений должны промахнуться: 27% от 200 000 — примерно 53 000. Ядро насчитало 51 900 повторных загрузок. Модель «промах случается, когда страницы нет» описывает опыт почти точно.</p>
+<p class="sm">Linux 6.18, виртуальная машина, cgroup v1, по одному прогону, упреждающее чтение для случайного доступа отключено. Абсолютные задержки зависят от диска: здесь промах стоит около 0,1 мс, на сетевом диске был бы в разы дороже.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Рабочий набор</h2>
+<p><strong>Рабочий набор</strong> (working set) — данные, которые нагрузка действительно трогает за рассматриваемое время. Он не равен размеру файла и не равен RSS. Выбери «90% обращений к 25% файла» и уменьшай кеш. До 64 MiB задержка меняется мягко, потому что горячая четверть помещается. Дальше начинается обрыв.</p>
+<p>Обрыв и есть главная особенность кеша. Пока рабочий набор помещается, лишняя память почти ничего не даёт. Как только перестал помещаться, каждый отнятый мегабайт превращается в чтения с диска. Поэтому сервис месяцами работает одинаково, а потом «внезапно» замедляется от небольшого роста данных.</p>
+<h3>Чтение по кругу</h3>
+<p>Самый неприятный случай — третий. Кеш вытесняет страницу, к которой дольше всего не обращались. При чтении по кругу это ровно та страница, которая понадобится следующей. Поставь 248 MiB из 256: почти всё помещается, а попаданий почти нет. Поэтому один большой последовательный проход, например ночная резервная копия, способен испортить кеш всем остальным.</p>
+<p>Настоящее ядро умнее простой очереди. Оно держит два списка, <strong>неактивный</strong> и <strong>активный</strong>. Новая страница попадает в первый и переходит во второй, только если к ней обратились ещё раз. Одноразовое чтение проходит через неактивный список и меньше задевает горячие данные. В новых ядрах есть и другая схема, с несколькими поколениями (MGLRU).</p>
+<h3>Refault: ядро признаётся в ошибке</h3>
+<p>Вытесняя страницу, ядро оставляет на её месте метку. Если страницу скоро просят снова, по метке видно, что вытеснили её зря. Это <strong>refault</strong>, его считает <code>workingset_refault_file</code> в <code>memory.stat</code>. Обычное чтение нового файла его не увеличивает. Быстрый рост — почти прямое доказательство, что рабочий набор не помещается.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Одно название, разные числа</h2>
+<p>В Kubernetes есть метрика <code>container_memory_working_set_bytes</code>, и по ней kubelet решает, кого выселять. Считается она просто: вся память cgroup минус неактивный файловый кеш.</p>
+<pre><code>working_set = memory.current − inactive_file</code></pre>
+<p>Это <strong>не</strong> измеренный рабочий набор. Активный файловый кеш остаётся внутри числа, хотя его тоже можно вытеснить. Поэтому сервис, который много раз читает одни и те же файлы, показывает высокий working set и кажется близким к гибели, хотя у него большой запас. Верно и обратное: число может быть спокойным, пока горячие страницы вытесняются и читаются снова.</p>
+<h3>Что вывести рядом с RSS</h3>
+<ul>
+<li>размер файлового кеша: <code>file</code> из <code>memory.stat</code>;</li>
+<li>скорость роста <code>workingset_refault_file</code>;</li>
+<li>чтения с диска и их задержку;</li>
+<li>pressure по памяти, о нём <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/memory-reclaim-psi.html">следующий урок</a>.</li>
+</ul>
+<p>По отдельности каждое число двусмысленно. Кеш упал — возможно, файл просто удалили. Чтения выросли — возможно, пришёл новый запрос. Вместе «кеш упал, refault растёт, диск читает, p99 вырос» складываются в одно объяснение.</p>
+<h3>Не забудь про запись</h3>
+<p>Обычный <code>write()</code> тоже кладёт данные в кеш и сразу возвращается. Страница становится <strong>грязной</strong>: в памяти новее, чем на диске. Просто выбросить её нельзя, сначала нужно записать. Поэтому кеш, полный грязных страниц, освобождается со скоростью диска, а не мгновенно.</p>
+<p class="sm">Источники: <a href="https://docs.kernel.org/admin-guide/mm/concepts.html">Linux, Memory Management Concepts</a>, <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Linux, cgroup v2, Memory</a>, <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction">Kubernetes, Node-pressure Eviction</a>, <a href="https://docs.kernel.org/admin-guide/mm/multigen_lru.html">Linux, Multi-Gen LRU</a>. Симулятор использует простую очередь LRU; попадание стоит 1 мкс, промах 100 мкс, как примерно вышло в замере.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>На узел с базой, которая читает файлы через <code>read()</code>, поселили пакетную задачу с кучей на 20 GiB. OOM не было, RSS базы не изменился, её CPU даже снизился, но p99 вырос с 5 до 80 мс. Объясни цепочку и назови одну метрику, которая отличит её от медленного диска.</p>
+<details><summary>Показать ответ</summary><p>Куча задачи анонимная, ядро освободило для неё место за счёт файлового кеша базы. Горячие страницы базы ушли из памяти, и запросы стали ждать диск. RSS этого не показывает, потому что кеш <code>read()</code> в него не входит, а CPU снизился, потому что потоки больше спят. Различает <code>workingset_refault_file</code>: при вытеснении он быстро растёт. Если бы просто замедлился диск, выросла бы задержка каждой операции, а число повторных загрузок осталось бы прежним.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const N=256;
+// Простой LRU: Map хранит порядок обращений, самая старая страница стоит первой.
+self.lru=(c,p)=>{let s=7;const rnd=()=>(s=(s*48271)%2147483647)/2147483647,m=new Map(),n=12000;let hit=0,k=0;
+  for(let i=0;i<n;i++){const x=p==='seq'?i%N:p==='hot'?(rnd()<.9?Math.floor(rnd()*64):64+Math.floor(rnd()*192)):Math.floor(rnd()*N);
+    const h=m.delete(x);m.set(x,1);if(m.size>c)m.delete(m.keys().next().value);if(i>=2000){k++;hit+=h}}
+  return{hit:hit/k,set:m}};
+ui({c:192,p:'uni'},st=>{
+  const r=lru(st.c,st.p),l=r.hit+(1-r.hit)*100;
+  $('cv').textContent=st.c+' MiB';$('hit').textContent=num(r.hit*100)+'%';$('hit').className=r.hit<.9?'neg':'pos';$('lat').textContent=num(l,l<10?1:0)+' мкс';$('lat').className=l>5?'neg':'pos';
+  $('fm').innerHTML=Array.from({length:N},(_,i)=>`<i class="${r.set.has(i)?'h':''}"></i>`).join('');
+  $('msg').textContent=st.c>=N?'Файл помещается целиком. Диск больше не нужен, и добавлять память бессмысленно.':st.p==='seq'?`В памяти лежит ${num(st.c/N*100)}% файла, но каждый раз не та часть: нужная страница вытеснена незадолго до обращения.`:st.p==='hot'?(st.c>=64?'Горячие 64 MiB в верхних двух рядах карты в основном остаются в памяти, поэтому кеш в четверть файла уже полезен.':'Горячая часть не помещается. Страницы вытесняют друг друга и тут же читаются снова.'):`При случайном чтении доля попаданий равна доле файла в памяти, около ${num(st.c/N*100)}%. Промах в 100 раз дороже попадания, поэтому среднее время определяют промахи.`;
+});
+$('real').innerHTML=[[512,'1,0','5,6','0',1],[288,'1,1','6,0','0',1.1],[192,'14,3','119','51 900',14.3],[128,'24,0','128','101 754',24]].map(([l,a,p,f,v])=>bar(`Лимит ${l} MiB`,`среднее ${a} мкс, p99 ${p} мкс, refault ${f}`,[[v/24*100,v>2?'hot':'']])).join('');
+}</script></body></html>
