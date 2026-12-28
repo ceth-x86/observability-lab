@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Кардинальность метрик</title>
+<meta name="claude:search" content="Интерактивный урок на русском о кардинальности метрик как декартовом произведении меток. Читатель двигает число методов, маршрутов и pod, добавляет user_id или гистограмму и видит, как множится число рядов, а затем считает ряды, созданные выкладками. Тёмно-зелёная схема, столбцы в логарифмическом масштабе. Cardinality explosion, Cartesian product, series churn.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.life{display:grid;gap:4px}.life u{display:block;height:9px;position:relative;background:var(--soft);text-decoration:none;border-radius:2px}.life i{position:absolute;top:0;bottom:0;background:var(--acc);border-radius:2px}
+</style></head><body>
+<header><div class="in">
+<h1>Каждая новая метка не прибавляет ряды, а умножает</h1>
+<p>Один счётчик HTTP-запросов кажется одной метрикой. Подвигай размеры меток, а потом добавь «всего одну» с идентификатором пользователя.</p>
+<div class="two"><div>
+<div class="ctl"><b>Маршрутов: <span id="rv"></span></b><input type="range" min="1" max="100" data-r="r" aria-label="Число маршрутов"></div>
+<div class="ctl"><b>Pod: <span id="pv"></span></b><input type="range" min="1" max="100" data-r="p" aria-label="Число pod"></div>
+<div class="ctl"><b>Тип метрики</b><div class="btn" data-k="t"><button data-v="c">Counter</button><button data-v="h">Гистограмма, 11 границ</button></div></div>
+<div class="ctl"><b>Ещё одна метка</b><div class="btn" data-k="x"><button data-v="n">нет</button><button data-v="reg">region, 3 значения</button><button data-v="u">user_id, 50 000</button></div></div>
+</div><div class="bars" id="bars"></div></div>
+<div class="figs"><div><b id="max"></b><span>рядов может появиться</span></div><div><b id="act"></b><span>появится за час при 100 запросах в секунду</span></div><div><b id="pay"></b><span>текста на один опрос всех pod</span></div><div><b id="sps"></b><span>точек в секунду при опросе раз в 15 с</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Методов 4, классов ответа 5. Размер строки 90 байт взят из замера ниже. Столбцы в логарифмическом масштабе.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Откуда берётся произведение</h2>
+<p>Ряд существует для каждого <em>сочетания</em> значений. Метод GET встречается с каждым из маршрутов, каждая такая пара с каждым классом ответа, и всё это повторяется на каждом pod. Математически это декартово произведение множеств, поэтому размеры перемножаются:</p>
+<pre><code>4 метода × 10 маршрутов × 5 классов ответа          = 200 рядов на pod
+200 × 20 pod                                        = 4 000 рядов
+4 000 × 14 рядов гистограммы                        = 56 000 рядов</code></pre>
+<p>Число запросов в формулу не входит. Сервис с миллионом запросов в секунду и тремя скромными метками дешевле, чем тихий сервис с меткой <code>user_id</code>.</p>
+<h3>Произведение это потолок</h3>
+<p>Настоящих рядов обычно меньше. <code>DELETE</code> на <code>/search</code> никто не вызывает, а новый ряд появляется только при первом событии. Кроме того, рядов не бывает больше, чем было событий: поэтому в симуляторе вторая цифра отстаёт от первой. Считать всё равно стоит потолок. Сканер уязвимостей за ночь переберёт сочетания, которых не бывало за год.</p>
+<h3>Зависимые метки не умножают</h3>
+<p>Если каждый pod живёт в одном регионе, метка <code>region</code> не создаст новых сочетаний. Сочетаний <code>(pod, region)</code> столько же, сколько pod. Спрашивать нужно не «сколько значений у метки», а «сколько новых сочетаний она создаст». Именно поэтому кнопка <code>region</code> в симуляторе ничего не меняет.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>За что платит каждый ряд</h2>
+<p>Проследим за новым значением метки. В приложении реестр заводит объект ряда, копию меток и ключ в словаре. При опросе он превращается в строку текста. В хранилище для него создаётся запись в индексе: номер ряда вносится в список по каждой паре «метка=значение». Дальше для ряда держат текущий блок точек в памяти. Всё это платится один раз на ряд, даже если точка в нём единственная.</p>
+<p>Лабораторная второй недели отправляет одни и те же 10 000 запросов с разными метками. Вот прогон на Go 1.27.5:</p>
+<div class="bars" id="lab" style="max-width:820px;margin-bottom:16px"></div>
+<p>В трёх плохих вариантах каждый запрос создал собственный ряд. Метрика перестала быть сводкой и стала журналом событий, только неудобным: без порядка, без текста и с полной ценой ряда за каждую строку. Опрос при этом выделяет около 2,3 МБ памяти каждый раз, против 39 КБ у ограниченной схемы.</p>
+<p>Это замер реестра в приложении. Затраты самой TSDB на ряд другие и сюда не входят.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Ряды умирают, но место занимают</h2>
+<p>Имя pod меняется при каждой выкладке. Старые ряды больше не получают точек, новые начинаются с нуля. Одновременно живых рядов столько же, а разных за сутки гораздо больше. Это называют текучестью рядов (churn).</p>
+<div class="two"><div>
+<div class="ctl"><b>Выкладок в сутки: <span id="dv"></span></b><input type="range" min="0" max="12" data-r="d" aria-label="Выкладок в сутки"></div>
+<div class="figs"><div><b id="live"></b><span>рядов живы одновременно</span></div><div><b id="day"></b><span>разных рядов за сутки</span></div></div>
+<p class="msg" id="cm" aria-live="polite"></p>
+</div><div><div class="life" id="life" role="img" aria-label="Время жизни рядов в течение суток"></div><p class="sm" style="margin-top:8px">Сутки слева направо. Каждая полоса: комплект рядов одного поколения pod. Взято 4000 живых рядов.</p></div></div>
+<p>Запрос за последние пять минут этого не заметит. Запрос за сутки должен найти в индексе все поколения, прочитать и сложить их. Поэтому панель, быстрая на масштабе «час», может висеть на масштабе «неделя». Смотреть надо на оба числа: живые ряды определяют память, новые ряды за сутки определяют размер индекса и цену длинных запросов.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как не допустить взрыва</h2>
+<dl>
+<dt>Нормализовать</dt><dd><code>/users/42/orders/7</code> превратить в <code>/users/:id/orders/:id</code> до записи. Шаблон знает маршрутизатор, а не строка URL. Неизвестные пути свести к одному значению <code>other</code>, иначе перебор адресов создаст ряды из ошибок 404.</dd>
+<dt>Сгруппировать</dt><dd>Код ответа заменить классом, размер диапазоном, клиента тарифом. Вопрос «какой тариф страдает» остаётся доступен.</dd>
+<dt>Перенести</dt><dd><code>user_id</code>, <code>order_id</code> и полный URL положить в событие, лог или атрибут span. Там значение стоит нескольких байт в одной записи, а не отдельного ряда.</dd>
+<dt>Ограничить</dt><dd>Последний рубеж на случай ошибки. У Prometheus <code>sample_limit</code> бракует весь опрос цели, если точек больше предела. OpenTelemetry SDK по умолчанию допускает 2000 сочетаний на метрику, а остальные складывает в одну точку с атрибутом <code>otel.metric.overflow=true</code>.</dd>
+</dl>
+<p>Сравни два ограничителя. Первый защищает сервер, но ты разом теряешь все метрики цели, в том числе полезные. Второй сохраняет верный общий итог, но разбивка по меткам становится неполной. Оба срабатывают уже после ошибки, поэтому бюджет считают до выкладки.</p>
+<h3>Ориентир для бюджета</h3>
+<p>Документация Prometheus советует держать кардинальность метрики ниже 10, а метрик, которые выходят за этот предел, оставлять считаные единицы на всю систему. Если ожидается больше 100 с перспективой роста, стоит искать другой способ. Речь о значениях внутри одного экземпляра. Число экземпляров умножит результат, и об этом множителе забывают чаще всего.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/practices/instrumentation/#do-not-overuse-labels">Prometheus, Do not overuse labels</a>, <a href="https://opentelemetry.io/docs/specs/otel/metrics/sdk/#cardinality-limits">OpenTelemetry, Cardinality limits</a>, <a href="https://github.com/ceth-x86/observability-lab/tree/main/labs/02_metrics_registry_cardinality">лабораторная второй недели</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Счётчик имеет метки <code>route</code> (20 значений) и <code>status</code> (5), сервис работает в 30 pod. Предлагают добавить <code>tenant</code>: 200 клиентов, каждый клиент закреплён ровно за одним pod. И ещё <code>node</code>: pod живёт на одном узле. Сколько рядов может получиться и какая из меток опаснее в будущем?</p>
+<details><summary>Показать ответ</summary><p>Сейчас потолок 20 × 5 × 30 = 3000. Клиент закреплён за pod, поэтому сочетаний (клиент, pod) не 6000, а 200, и потолок станет 20 × 5 × 200 = 20 000. <code>node</code> полностью определяется pod и одновременно живых рядов не добавит. Опаснее <code>tenant</code>: число клиентов растёт вместе с бизнесом, а стоит разрешить любому pod обслуживать любого клиента, и потолок подскочит до 20 × 5 × 200 × 30 = 600 000. У <code>node</code> цена другая, текучесть: если pod переезжает, сохраняя имя, каждый переезд создаёт новый комплект рядов.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st={r:10,p:20,t:'c',x:'n',d:3};
+const big=x=>x>=1e9?ru(x/1e9,1)+' млрд':x>=1e6?ru(x/1e6,1)+' млн':ru(Math.round(x));
+const size=b=>b>=1e9?ru(b/1e9,1)+' ГБ':b>=1e6?ru(b/1e6,1)+' МБ':ru(b/1e3)+' КБ';
+const LAB=[['method, route, status_group',200,'14,9 КБ'],['method, raw_path, status_group',10000,'896,4 КБ'],['method, route, user_id',10000,'735,0 КБ'],['customer_id, method, raw_path',10000,'1010,3 КБ']];
+function draw(){
+  const steps=[['4 метода',4],[`× ${st.r} маршр.`,st.r],['× 5 классов ответа',5]];
+  if(st.x==='u')steps.push(['× 50 000 user_id',5e4]);
+  steps.push([`× ${st.p} pod`,st.p]);
+  if(st.x==='reg')steps.push(['region: pod уже его задаёт',1]);
+  // Сочетаний меток не больше, чем запросов за час; гистограмма множит каждое на 14 рядов.
+  const combos=steps.reduce((a,s)=>a*s[1],1),h=st.t==='h'?14:1,ev=360000;
+  if(h>1)steps.push(['× 14 рядов гистограммы',14]);
+  const max=combos*h,act=(combos>ev?ev:combos)*h;let v=1;const top=Math.log10(Math.max(max,1e5));
+  $('bars').innerHTML=steps.map(([n,k])=>{v*=k;return `<div class="bar"><span><b>${n}</b><em>${big(v)}</em></span><span class="tr"><i class="${v>1e5?'hot':''}" style="width:${Math.max(1,Math.log10(v)/top*100)}%"></i></span></div>`}).join('');
+  $('rv').textContent=st.r;$('pv').textContent=st.p;$('max').textContent=big(max);$('max').className=max>1e5?'neg':'pos';
+  $('act').textContent=(combos>ev?'до ':'')+big(act);$('pay').textContent=size(act*90);$('sps').textContent=big(act/15);
+  $('msg').textContent=st.x==='u'?'Метка с пользователем превратила сводку в журнал. Рядов уже не больше, чем запросов, только потому, что запросов за час меньше, чем сочетаний. Завтра придут другие пользователи, и ряды прибавятся.':st.x==='reg'?'Pod находится в одном регионе, поэтому новых сочетаний нет. Метка бесплатна по числу рядов, хотя и занимает место в каждом из них.':h>1?'Гистограмма умножила всё на 14: одиннадцать корзин, +Inf, сумма и количество. Прежде чем добавлять границу или метку, вспомни, что она умножится и на это число.':max>1e4?'Все множители по отдельности скромные, а произведение уже заметное. Больше всего рядов убирает уменьшение самого длинного множителя.':'Ограниченная схема: её размер известен до выкладки и не зависит от трафика.';
+  $('lab').innerHTML=LAB.map(([n,s,b])=>`<div class="bar"><span><b>${n}</b><em>${ru(s)} рядов, ${b} на опрос</em></span><span class="tr"><i class="${s>1000?'hot':''}" style="width:${s/100}%"></i></span></div>`).join('');
+  const g=st.d+1;$('dv').textContent=st.d;$('live').textContent=ru(4000);$('day').textContent=ru(4000*g);
+  $('life').innerHTML=Array.from({length:g},(_,i)=>`<u><i style="left:${i/g*100}%;width:${100/g}%"></i></u>`).join('');
+  $('cm').textContent=st.d?`Живых рядов по-прежнему 4000, но за сутки индекс получил ${ru(4000*g)}. Запрос за день прочитает все поколения: ${g}.`:'Без выкладок и перезапусков оба числа совпадают. Так бывает редко.';
+}
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>

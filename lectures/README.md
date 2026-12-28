@@ -4,6 +4,25 @@ Interactive HTML explanations for the course lessons. The lectures themselves ar
 
 ## Contents
 
+### Week 1: Observability and the Signal Map
+
+Best read in order.
+
+- [monitoring-vs-observability.html](html/monitoring-vs-observability.html): known unknowns and unknown unknowns, and why a metric cannot answer a question nobody planned for.
+- [signals-and-questions.html](html/signals-and-questions.html): metrics, logs, traces, profiles, and events: which questions each one answers and what it throws away.
+- [resource-identity-time.html](html/resource-identity-time.html): resource, instrumentation scope, stream identity, and event time versus observed time.
+- [correlation-quality.html](html/correlation-quality.html): how trace context links signals, where the link breaks, and how to judge the quality of telemetry.
+
+### Week 2: Metric Semantics and Cardinality
+
+Best read in order.
+
+- [metric-types.html](html/metric-types.html): Counter, Gauge, Histogram, and Summary, and why quantiles cannot be averaged across pods.
+- [monotonicity-temporality.html](html/monotonicity-temporality.html): monotonic sums, cumulative versus delta, lost points, and hidden counter resets.
+- [metric-labels.html](html/metric-labels.html): labels as dimensions, target labels versus metric labels, and `honor_labels`.
+- [cardinality.html](html/cardinality.html): cardinality as a Cartesian product, series churn, and ways to keep both bounded.
+- [exemplars.html](html/exemplars.html): how a histogram bucket links to a single trace and when that link is missing or dead.
+
 ### Week 3: SLOs and Alerting
 
 Best read in order.

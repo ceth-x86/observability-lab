@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Корреляция и качество телеметрии</title>
+<meta name="claude:search" content="Интерактивный урок на русском о корреляции сигналов и качестве телеметрии. Читатель ломает передачу контекста через Kafka, trace_id в логах, часы и экспорт и видит, на каком шаге обрывается расследование, а затем подбирает долю выборки для редких ошибок. Тёмно-зелёная схема, диаграмма трассы. Trace context propagation, traceparent, sampling, telemetry quality.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.wf{display:grid;gap:8px;background:var(--soft);border-radius:8px;padding:14px}.wf>div{display:grid;gap:3px}.wf small{font-size:14px;color:var(--mut)}.wf u{display:block;height:22px;position:relative;text-decoration:none;background:#00463c;border-radius:3px}.wf u i{position:absolute;top:0;bottom:0;background:var(--lime);border-radius:3px;min-width:4px}.wf .er i{background:var(--cor)}.wf .gone i{background:transparent;border:2px dashed #8fb3aa}
+.steps{list-style:none;padding:0;display:grid;gap:8px;margin:0 0 14px}.steps li{max-width:none;margin:0;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px}.steps b{font-size:18px;line-height:1.4}.x b{color:var(--cor)}.v b{color:var(--lime)}.w{opacity:.55}
+</style></head><body>
+<header><div class="in">
+<h1>Расследование обрывается там, где потеряли общий ключ</h1>
+<p>Метрика показала рост отказов. Дальше нужно пройти от неё к одному заказу, найти сервис и прочитать текст ошибки. Сломай одно звено и посмотри, докуда удастся дойти.</p>
+<div class="two"><div>
+<div class="ctl"><b>Что сломано</b><div class="btn"><button data-t="ctx">Kafka без заголовка trace</button><button data-t="log">В логах нет trace_id</button><button data-t="clk">Часы воркера отстают</button><button data-t="exp">Экспорт переполнен</button></div></div>
+<ol class="steps" id="steps"></ol>
+</div><div><div class="wf" id="wf"></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Как две записи узнают друг друга</h2>
+<p>Сервисы не видят телеметрию друг друга. <code>order-api</code> записал свой span и забыл о нём, <code>payment-worker</code> через секунду записал свой. Чтобы хранилище соединило их, оба должны были заранее получить одно и то же число. Значит, его надо передать вместе с самим запросом.</p>
+<p>Так и работает распространение контекста. Проследим за заголовком <code>traceparent</code> из стандарта W3C:</p>
+<pre><code>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+             │  │                                │                └ флаг: трасса сохраняется
+             │  │                                └ span того, кто вызвал
+             │  └ trace-id, один на весь путь
+             └ версия формата</code></pre>
+<ol>
+<li><code>order-api</code> начинает трассу, придумывает trace-id и открывает span.</li>
+<li>Отправляя сообщение, кладёт trace-id и номер своего span в заголовок. Для HTTP это заголовок запроса, для Kafka заголовок сообщения.</li>
+<li><code>payment-worker</code> читает заголовок, открывает свой span с тем же trace-id и записывает номер вызвавшего как родителя.</li>
+<li>Хранилище позже группирует span по trace-id и строит дерево по ссылкам на родителя.</li>
+</ol>
+<p>Шаг 2 легко потерять. HTTP-библиотеки обычно инструментированы, а своя обёртка над очередью, пул горутин или cron уже нет. Ошибки не будет: воркер не найдёт заголовка и начнёт новую трассу. Обе выглядят исправными, просто короткими.</p>
+<h3>А если общего ключа нет</h3>
+<p>Система Magpie из программы курса обходилась без сквозного идентификатора. Она собирала события ОС и приложений и соединяла их по совпадению полей, например по номеру потока или соединения на отрезке времени. Код менять не нужно, но кто-то должен описать правила соединения для каждой программы. Сквозной ID переносит эту работу в сам запрос.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Три способа соединить сигналы</h2>
+<dl>
+<dt>По trace_id</dt><dd>Точное соединение: тот же запрос. Работает между span, логами и событиями. Метрики складывают запросы и trace_id не хранят, для них есть exemplars, тема второй недели.</dd>
+<dt>По ресурсу</dt><dd>Тот же pod, та же версия. Соединяет метрику процесса с его логами и профилем. Требует, чтобы все сигналы называли источник одинаково. Если в метриках <code>checkout</code>, а в логах <code>checkout-svc</code>, соединять придётся руками.</dd>
+<dt>По времени</dt><dd>Самое слабое: «примерно тогда же». Выручает, когда ничего другого нет, и легко обманывает. В нагруженном сервисе за одну миллисекунду происходят десятки событий.</dd>
+</dl>
+<p>Отсюда практическое правило: соединение проектируют при записи. Добавить общий ключ к уже собранным данным нельзя.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Телеметрия тоже бывает плохой</h2>
+<p>Мы доверяем графику, потому что он нарисован. Но у данных о системе есть собственное качество, и проверять его надо отдельно.</p>
+<dl>
+<dt>Полнота</dt><dd>Все ли записи дошли? Очередь экспорта ограничена, и при переполнении лишнее отбрасывается. Происходит это как раз под нагрузкой, то есть во время аварии.</dd>
+<dt>Свежесть</dt><dd>Насколько отстаёт последняя запись? Старые данные и отсутствие сбоя на графике выглядят одинаково.</dd>
+<dt>Точность</dt><dd>Верны ли часы и единицы? Отстающие часы рисуют ответ раньше вопроса, секунды вместо миллисекунд меняют смысл графика.</dd>
+<dt>Согласованность</dt><dd>Одинаково ли сервисы называют одно и то же? <code>region</code> и <code>dc</code> для машины два разных поля.</dd>
+<dt>Представительность</dt><dd>Похожа ли сохранённая часть на целое? Об этом следующий раздел.</dd>
+</dl>
+<p>Поэтому конвейер сам отдаёт метрики. У OpenTelemetry Collector это, например, <code>otelcol_exporter_enqueue_failed_spans</code> (не влезли в очередь) и <code>otelcol_exporter_send_failed_spans</code> (не удалось отправить). Точное имя с суффиксом <code>_total</code> или без него зависит от настройки. Полезнее всего сравнить, сколько записей создали и сколько сохранили.</p>
+<p>Ловушка: отправлять эти метрики через тот же конвейер, за которым они следят. Он упадёт и унесёт с собой доказательства.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Выборка: сколько редких ошибок ты увидишь</h2>
+<p>Сохранять все трассы дорого, поэтому оставляют долю. Для частых событий это безобидно. Проверь, что происходит с редкими.</p>
+<div class="two"><div>
+<div class="ctl"><b>Сохраняем: <span id="pv"></span></b><input type="range" min="0" max="6" data-r="p" aria-label="Доля сохраняемых трасс"></div>
+<div class="ctl"><b>Ошибочных запросов за час: <span id="ev"></span> из 100 000</b><input type="range" min="0" max="5" data-r="e" aria-label="Ошибочных запросов"></div>
+<div class="ctl"><b>Когда решаем</b><div class="btn" data-k="mode"><button data-v="head">В начале, случайно</button><button data-v="tail">В конце, все ошибки оставить</button></div></div>
+</div><div>
+<div class="figs" style="margin-top:0"><div><b id="keep"></b><span>ошибочных трасс сохранится в среднем</span></div><div><b id="zero"></b><span>вероятность не увидеть ни одной</span></div><div><b id="vol"></b><span>трасс в хранилище за час</span></div></div>
+<p class="msg" id="sm" aria-live="polite"></p>
+</div></div>
+<h3>Решение в начале</h3>
+<p>Первый сервис бросает монетку и передаёт результат флагом в <code>traceparent</code>. Дёшево, и трасса сохраняется целиком. Но в этот момент никто не знает, чем закончится запрос, поэтому ошибки теряются наравне с успехами.</p>
+<h3>Решение в конце</h3>
+<p>Сборщик держит все span в памяти, ждёт завершения трассы и оставляет ошибочные и медленные. Интересное не теряется. Зато все span одной трассы должны прийти на один и тот же сборщик, нужна память под незаконченные трассы, и нагрузка на сеть остаётся полной.</p>
+<h3>Считать доли по выборке надо осторожно</h3>
+<p>Если сохранили все ошибки и 1% успехов, то доля ошибок среди сохранённых трасс не имеет отношения к настоящей. Нужно вернуть вес: успешная трасса, оставленная с вероятностью 1%, представляет сто таких же. Проще брать доли из метрик, которые видели все запросы.</p>
+<p class="sm">Источники: <a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a>, <a href="https://opentelemetry.io/docs/collector/internal-telemetry/">Collector internal telemetry</a>, <a href="https://www.usenix.org/legacy/event/osdi04/tech/full_papers/barham/barham_html/">Using Magpie for request extraction and workload modelling</a> (Barham и др., OSDI 2004).</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Во время аварии метрика показывает 5% ошибок, а в хранилище трасс за те же минуты ошибок почти нет, и всех трасс стало вдвое меньше обычного. Трафик не менялся, решение о сохранении принимается в начале. Коллега делает вывод: «метрика врёт». Какая версия вероятнее и чем её проверить?</p>
+<details><summary>Показать ответ</summary><p>Вероятнее, что врут трассы: они неполны. При неизменном трафике и случайной выборке их число не должно было упасть вдвое, значит записи теряются в пути. Причём теряются не случайно: перегруженные экземпляры чаще и ошибаются, и переполняют очередь экспорта, а упавший процесс не успевает отправить последнюю пачку. Проверка: счётчики отброшенных и неотправленных span и сравнение созданных трасс с сохранёнными, лучше по экземплярам. Счётчику ошибок верить можно больше, но и он теряет события, накопленные после последнего опроса, если процесс умер.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st={ctx:true,log:false,clk:false,exp:false,p:2,e:2,mode:'head'};
+const P=[.001,.005,.01,.05,.1,.5,1],E=[5,20,50,200,1000,5000];
+function draw(){
+  const {ctx,log,clk,exp}=st;
+  // Условный масштаб: 0..100 = 8,5 с. Очередь и ответ API растянуты, чтобы их было видно.
+  const sh=clk?-12:0,far=exp;
+  const row=(n,t,l,w,c='')=>`<div class="${c}"><small>${n}<span style="float:right">${t}</span></small><u><i style="left:${Math.max(0,l)}%;width:${w}%"></i></u></div>`;
+  $('wf').innerHTML=`<small>Трасса 4bf92f35…</small>`+row('order-api: POST /v1/orders','25 мс',6,9)+(ctx?`<small style="margin-top:8px">Трасса c81e02aa…, без родителя</small>`:'')+row('payment-worker: process_payment',far?'не дошёл':'8,0 с',18+sh,74,far?'gone':'er')+row('вызов провайдера',far?'не дошёл':'8,0 с, таймаут',22+sh,68,far?'gone':'er')+`<small>Масштаб условный</small>`;
+  // Каждый шаг: удалось ли перейти и почему.
+  const S=[['Метрика: у воркера 5% отказов','v'],
+   [far?'Трасса: span воркера отброшены, остался только быстрый order-api':'Трасса: нашли пример неудачного платежа',far?'x':'v'],
+   [ctx?'Начало пути: какой запрос пользователя это вызвал, неизвестно':clk?'Начало пути: связь есть, но воркер начал раньше, чем его вызвали':'Начало пути: видно весь путь от POST /v1/orders',ctx?'x':clk?'q':'v'],
+   [log?'Лог: искать по времени среди строк всех заказов':'Лог: по trace_id открылась строка «gateway did not respond»',log?'x':'v']];
+  let dead=false;
+  $('steps').innerHTML=S.map(([t,k])=>{const c=dead?'w':k==='x'?'x':'v',g=dead?'·':k==='x'?'✕':k==='q'?'?':'✓';if(k==='x'&&far)dead=true;return `<li class="${c}"><b>${g}</b><span>${dead&&g==='·'?'Не дошли: '+t.split(':')[0].toLowerCase():t}</span></li>`}).join('');
+  $('msg').textContent=far?'Самый неприятный случай: сервис перегружен, очередь экспорта полна, и пропадают записи именно об аварии. Оставшаяся трасса выглядит здоровой.':ctx&&log?'Остались две несвязанные трассы и лог сам по себе. Каждый сигнал по отдельности исправен, а расследования нет.':ctx?'Воркер не нашёл заголовка в сообщении и начал новую трассу. Дерево распалось на два, хотя обе половины сохранены.':log?'Трасса цела, но строки с причиной не найти быстро: у лога нет ключа, только время.':clk?'Воркер по своим часам начал работу раньше, чем order-api отправил ему сообщение. Порядок восстанавливают по ссылке на родителя, а промежутку между сервисами верить нельзя.':'Все звенья целы: от процента на графике до текста ошибки три перехода.';
+  const p=P[st.p],e=E[st.e],tail=st.mode==='tail',k=tail?e:e*p,z=tail?0:Math.pow(1-p,e)*100;
+  $('pv').textContent=ru(p*100,1)+'%'+(tail?' успешных':'');$('ev').textContent=ru(e);
+  $('keep').textContent=ru(k,k<10&&!tail?1:0);$('zero').textContent=z===0?'0%':z<.1?'< 0,1%':ru(z,z<10?1:0)+'%';$('zero').className=z>5?'neg':'pos';
+  $('vol').textContent=ru(Math.round(tail?e+(1e5-e)*p:1e5*p));
+  $('sm').textContent=tail?'Ошибки сохраняются независимо от ползунка доли: он теперь управляет только успешными трассами.':z>5?'Сбой настоящий, но в хранилище трасс его может не быть. Пустой поиск здесь ничего не доказывает.':k<10?'Примеры, скорее всего, найдутся, но их единицы. Сравнивать группы по ним рано.':'Ошибок сохранится достаточно, чтобы искать закономерность.';
+}
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>

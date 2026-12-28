@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Типы метрик</title>
+<meta name="claude:search" content="Интерактивный урок на русском о типах метрик Counter, Gauge, Histogram и Summary. Читатель делит трафик между быстрым и медленным pod, меняет границы корзин и сравнивает настоящий p99 с усреднёнными Summary и с оценкой по гистограмме, затем двигает момент опроса Gauge. Тёмно-зелёная схема, столбцы корзин. Prometheus metric types, histogram_quantile, quantile aggregation.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.h{display:flex;align-items:end;gap:4px;height:190px;border-bottom:1.5px solid var(--line)}.h i{flex:1;background:var(--acc);min-height:1px;border-radius:3px 3px 0 0}.h .hot{background:var(--cor)}
+.hl{display:flex;gap:4px;font-size:13px;color:var(--mut)}.hl span{flex:1;text-align:center;overflow:visible;white-space:nowrap}
+#g{height:210px}
+.four{display:grid;gap:24px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}.four h3{margin-top:0}
+</style></head><body>
+<header><div class="in">
+<h1>Средний p99 двух pod не равен p99 сервиса</h1>
+<p>p99 означает: 99% запросов уложились в это время. Один pod быстрый, другой медленный. Меняй долю трафика медленного и сравни три ответа на вопрос «какой p99 у всего сервиса?».</p>
+<div class="two"><div>
+<div class="ctl"><b>Трафик медленного pod: <span id="sh"></span>%</b><input type="range" min="1" max="50" data-r="s" aria-label="Доля трафика медленного pod"></div>
+<div class="ctl"><b>Границы корзин гистограммы</b><div class="btn" data-k="b"><button data-v="c">4 грубые</button><button data-v="d">11 стандартных</button><button data-v="f">19 частых</button></div></div>
+<div class="bars" id="res"></div>
+</div><div><div class="h" id="h" role="img" aria-label="Число запросов по корзинам"></div><div class="hl" id="hl"></div>
+<p class="sm" style="margin-top:8px">Запросы двух pod, сложенные по корзинам. Подпись: верхняя граница в секундах. Коралловым выделена корзина, куда попал p99.</p></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Задержки сгенерированы: медиана 60 мс у быстрого pod и 400 мс у медленного, всего 10 000 запросов.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Тип говорит, какие действия с числом осмысленны</h2>
+<p>Для хранилища любая метрика это последовательность чисел. Prometheus и сейчас хранит большинство типов как обычные числовые ряды. Тип нужен тому, кто пишет запрос: он обещает, как число себя ведёт и что с ним можно делать.</p>
+<div class="four">
+<div><h3>Counter</h3><p>Накопленный итог: <code>0, 3, 8, 12</code>. Только растёт или обнуляется при перезапуске процесса. Само значение почти бесполезно, оно зависит от времени запуска. Смысл имеет разница: скорость через <code>rate()</code>, прирост через <code>increase()</code>.</p></div>
+<div><h3>Gauge</h3><p>Текущее состояние: <code>5, 8, 3, 0</code>. Ходит в обе стороны. Значение осмысленно само по себе. Брать от него <code>rate()</code> нельзя: каждое снижение будет принято за перезапуск.</p></div>
+<div><h3>Histogram</h3><p>Набор счётчиков, по одному на корзину, плюс сумма и количество. Хранит форму распределения, хоть и грубо. Квантиль считается позже, на сервере, по любым группам.</p></div>
+<div><h3>Summary</h3><p>Квантили, посчитанные внутри процесса за скользящее окно, плюс сумма и количество. Для одного процесса точны. Выбранные квантили и окно потом не изменить, готовые квантили не сложить.</p></div>
+</div>
+<p>Быстрый тест для первых двух: спроси, что значит уменьшение. Если «часть работы завершилась», это Gauge. Если «такого не бывает», это Counter. Число принятых заказов это Counter, число заказов в работе это Gauge.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Gauge видит только моменты опроса</h2>
+<p>В очереди был всплеск на 8 секунд. Prometheus приходит раз в 15 секунд. Подвигай момент первого опроса.</p>
+<div class="two"><div><div class="ctl"><b>Первый опрос на секунде <span id="ov"></span></b><input type="range" min="0" max="14" data-r="o" aria-label="Момент первого опроса"></div>
+<div class="figs"><div><b id="gm"></b><span>максимум очереди по данным Gauge</span></div><div><b id="cm"></b><span>прирост счётчика «поставлено в очередь» между первым и последним опросом</span></div></div>
+<p class="msg" id="gt" aria-live="polite"></p></div><svg id="g" role="img" aria-label="Глубина очереди и моменты опроса"></svg></div>
+<p>Counter хранит всё, что произошло между опросами, потому что итог накапливается в самом процессе. Gauge хранит только то, что застали. Если важны короткие всплески, рядом с Gauge заводят Counter событий или гистограмму размеров очереди. Уменьшить интервал опроса тоже можно, но всплеск короче интервала всё равно проскочит.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Почему квантили не складываются, а корзины складываются</h2>
+<p>Возьмём маленький пример. Pod A обработал 9990 запросов, его p99 равен 0,1 с. Pod B обработал 10 запросов, его p99 равен 5 с. Среднее 2,55 с. Но весь pod B это 0,1% трафика, поэтому p99 сервиса около 0,1 с. При другом соотношении трафика ответ стал бы 5 с. В двух числах 0,1 и 5 нет сведений о том, сколько запросов за ними стоит и как они распределены, поэтому никакая формула не восстановит общий квантиль. Взвешивание по трафику тоже не помогает.</p>
+<p>Корзина устроена иначе. «Сколько запросов уложилось в 0,1 с» это счётчик. Счётчики двух pod складываются честно: <code>9890 + 0 = 9890</code>. Поэтому сначала складывают корзины, потом ищут квантиль:</p>
+<pre><code>histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</code></pre>
+<h3>Что лежит в корзинах</h3>
+<p>Метка <code>le</code> означает «меньше или равно». Корзины классической гистограммы накопительные: запрос на 0,08 с увеличит и <code>le="0.1"</code>, и <code>le="0.25"</code>, и все следующие. Последняя, <code>le="+Inf"</code>, равна общему количеству. На рисунке выше корзины показаны уже вычтенными друг из друга, чтобы была видна форма.</p>
+<h3>Откуда берётся точное на вид число</h3>
+<p>Пусть всего 1000 запросов, до 0,5 с уложились 970, до 1 с уложились 995. Ищем 990-й по величине. Он лежит в корзине от 0,5 до 1. Внутри неё 25 запросов, наш из них двадцатый. Функция предполагает, что они рассыпаны равномерно, и отвечает:</p>
+<pre><code>0,5 + (1 − 0,5) × 20 / 25 = 0,9 с</code></pre>
+<p>На самом деле все 25 могли занять по 0,55 с. Ошибка ограничена шириной корзины, поэтому границы ставят густо там, где принимается решение, например около порога SLO. А если квантиль попал в <code>+Inf</code>, функция вернёт последнюю конечную границу. График упрётся в неё и будет выглядеть подозрительно ровным, хотя настоящие задержки могут быть любыми.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что выбрать на практике</h2>
+<dl>
+<dt>Нужна доля быстрых</dt><dd>Гистограмма с границей ровно на пороге. Доля запросов до 0,3 с читается из корзины без всякой интерполяции. Если порог SLO не совпал с границей, эта точность пропадает.</dd>
+<dt>Нужен p99 по сервису</dt><dd>Гистограмма. Summary отвечает только за один процесс.</dd>
+<dt>Нужно только среднее</dt><dd>Достаточно суммы и количества. Summary без квантилей даёт ровно их, и такие данные складываются.</dd>
+<dt>Важно число рядов</dt><dd>Классическая гистограмма с 11 границами создаёт 14 рядов на каждое сочетание меток: 11 корзин, <code>+Inf</code>, сумма и количество.</dd>
+</dl>
+<p>Последнее неудобство снимают нативные гистограммы (native histograms). У них один ряд на сочетание меток, границы растут по степеням, и руками их выбирать не нужно. Документация Prometheus советует брать их, если библиотека умеет. Для Go и Java это так, а текстовый формат их пока не передаёт, нужен protobuf.</p>
+<p>Гистограммы с разными границами складывать нельзя: граница 0,3 у половины pod после выкладки даст ступеньки, которых не было. Меняя границы, учитывай, что на время выкладки общий квантиль станет ненадёжным.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/concepts/metric_types/">Prometheus, Metric types</a>, <a href="https://prometheus.io/docs/practices/histograms/">Histograms and summaries</a>, <a href="https://github.com/prometheus/prometheus/blob/main/promql/quantile.go">BucketQuantile в promql/quantile.go</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Границы гистограммы: 0,1, 0,5, 1 и 2 с. SLO требует, чтобы 95% запросов укладывались в 0,8 с. График p95 показывает 0,82 с, а через час, после ускорения одного запроса с 0,7 до 0,55 с, по-прежнему 0,82 с. Почему график не сдвинулся, нарушен ли SLO и что исправить?</p>
+<details><summary>Показать ответ</summary><p>0,55 и 0,7 лежат в одной корзине от 0,5 до 1, поэтому ускорение для гистограммы невидимо. Нарушен ли SLO, по этим данным сказать нельзя: p95 точно где-то между 0,5 и 1, а 0,82 появилось из предположения о равномерности. Нужна граница 0,8. Тогда вопрос решается без квантиля: доля запросов в <code>le="0.8"</code> от общего количества либо не меньше 95%, либо меньше.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st={s:2,b:'d',o:0};
+// Обратная функция нормального распределения (Abramowitz, Stegun 26.2.23).
+function inv(p){if(p>.5)return -inv(1-p);const t=Math.sqrt(-2*Math.log(p));return -(t-(2.515517+.802853*t+.010328*t*t)/(1+1.432788*t+.189269*t*t+.001308*t**3))}
+const lat=(n,med,s)=>Array.from({length:n},(_,i)=>med*Math.exp(s*inv((i+.5)/n)));
+const D=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
+const B={c:[.1,.5,2,10],d:D,f:[...D,.075,.15,.2,.3,.4,.75,1.5,2].sort((a,b)=>a-b)};
+const q99=a=>a[Math.ceil(a.length*.99)-1];
+// Повторяет логику BucketQuantile из Prometheus для положительных границ.
+function bq(q,up,cum,total){const rank=q*total,i=cum.findIndex(c=>c>=rank);if(i<0)return [up[up.length-1],up.length];const lo=i?up[i-1]:0,pc=i?cum[i-1]:0;return [lo+(up[i]-lo)*(rank-pc)/(cum[i]-pc),i]}
+const sec=x=>x>=1?ru(x,2)+' с':ru(x*1000)+' мс';
+// Очередь: спокойно 2, всплеск с 20-й по 28-ю секунду.
+const depth=t=>t>=20&&t<28?40:2, enq=t=>t*3+(t<=20?0:Math.min(t-20,8)*25);
+function draw(){
+  const nb=st.s*100,a=lat(1e4-nb,.06,.45),b=lat(nb,.4,.45),all=[...a,...b].sort((x,y)=>x-y);
+  const real=q99(all),avg=(q99(a)+q99(b))/2,up=B[st.b],cum=up.map(u=>all.filter(x=>x<=u).length),[est,hi]=bq(.99,up,cum,1e4);
+  $('sh').textContent=st.s;
+  const mx=Math.max(real,avg,est);
+  $('res').innerHTML=[['Настоящий p99 по всем запросам',real,0],['Среднее из p99 двух Summary',avg,1],['Гистограмма: сложить корзины, взять p99',est,1]].map(([n,v,c])=>`<div class="bar"><span><b>${n}</b><em>${sec(v)}</em></span><span class="tr"><i class="${c&&Math.abs(v/real-1)>.25?'hot':''}" style="width:${v/mx*100}%"></i></span></div>`).join('');
+  const cnt=[...up.map((_,i)=>cum[i]-(i?cum[i-1]:0)),1e4-cum[cum.length-1]],m=Math.max(...cnt);
+  $('h').innerHTML=cnt.map((c,i)=>`<i class="${i===hi?'hot':''}" style="height:${c/m*100}%" title="${c}"></i>`).join('');
+  const many=up.length>12,small=innerWidth<560;$('hl').innerHTML=[...up.map((u,i)=>(many&&i%3||!many&&small&&up.length>5&&i%2)?'':ru(u,u<.01?3:u<.1?(u===.025||u===.075?3:2):u%1?(u===.25||u===.15||u===.75?2:1):0)),'∞'].map(t=>`<span>${t}</span>`).join('');
+  const ea=avg/real-1,eh=est/real-1,pc=x=>(x>0?'завышает на ':'занижает на ')+ru(Math.abs(x)*100)+'%';
+  $('msg').textContent=`Усреднение ${Math.abs(ea)<.05?'случайно почти угадало':pc(ea)}: оно не знает, сколько запросов пришло на каждый pod. Гистограмма ${Math.abs(eh)<.05?'почти точна':pc(eh)}: её ошибка зависит только от ширины корзины вокруг p99.`+(st.s<=2?' Медленный pod получает мало трафика, и для пользователей он почти незаметен, а среднему всё равно.':'');
+  const ts=[0,1,2,3].map(i=>st.o+i*15),gm=Math.max(...ts.map(depth));
+  $('ov').textContent=st.o;$('gm').textContent=gm;$('gm').className=gm<40?'neg':'pos';$('cm').textContent=ru(enq(ts[3])-enq(ts[0]));
+  $('gt').textContent=gm<40?'Опрос прошёл мимо всплеска. На графике Gauge очередь всё время была спокойной. Счётчик при этом содержит лишние 200 заданий.':'Повезло застать всплеск. Но по одной точке не понять, длился он секунду или четырнадцать.';
+  const s=$('g'),w=s.clientWidth||460,h=210,X=t=>28+t/60*(w-34),Y=v=>h-26-v/44*(h-40);s.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  s.innerHTML=[0,20,40].map(v=>`<text x="0" y="${Y(v)+5}" font-size="13" fill="var(--mut)">${v}</text>`).join('')+`<path d="M${X(0)} ${Y(2)}H${X(20)}V${Y(40)}H${X(28)}V${Y(2)}H${X(60)}" fill="none" stroke="var(--line)" stroke-width="2.5"/><polyline points="${ts.map(t=>X(t)+','+Y(depth(t))).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="3"/>`+ts.map(t=>`<line x1="${X(t)}" x2="${X(t)}" y1="${Y(43)}" y2="${Y(0)}" stroke="var(--acc)" stroke-dasharray="3 4"/><circle cx="${X(t)}" cy="${Y(depth(t))}" r="6" fill="${depth(t)>2?'var(--cor)':'var(--acc)'}"/>`).join('')+[0,15,30,45,60].map(t=>`<text x="${X(t)}" y="${h-4}" text-anchor="${t===60?'end':'middle'}" font-size="13" fill="var(--mut)">${t} с</text>`).join('');
+}
+new ResizeObserver(()=>draw()).observe($('g'));
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Монотонность и temporality</title>
+<meta name="claude:search" content="Интерактивный урок на русском о монотонности и временной семантике метрик: cumulative и delta. Читатель ломает отдельные интервалы (потеря отправки, пропуск сбора, рестарт) и сравнивает, сколько событий восстановит получатель при каждом способе передачи. Тёмно-зелёная схема, таблица интервалов. OpenTelemetry aggregation temporality, monotonic sum, counter reset.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.tl{overflow-x:auto}.tl table{border-collapse:separate;border-spacing:4px;width:100%;min-width:700px;table-layout:fixed;font-variant-numeric:tabular-nums}.tl th{font-size:14px;font-weight:600;text-align:left;color:var(--mut);width:9.5em}.tl td{padding:0;text-align:center}
+.tl td span{display:grid;place-items:center;min-height:44px;border-radius:5px;background:var(--soft);font-weight:700}.tl td button{width:100%;text-align:center;padding:4px;font-size:14px}
+.tl .miss{background:transparent;border:2px dashed var(--cor);color:var(--cor)}.tl .rs{background:var(--cor);color:#2b0600}
+</style></head><body>
+<header><div class="in">
+<h1>Одна точка потерялась. Кто об этом вспомнит?</h1>
+<p>Процесс считает события и каждую минуту отправляет число. Можно слать итог с начала работы (cumulative) или только прирост с прошлого раза (delta). Выбери неприятность, нажми на минуту в первой строке и сравни, сколько событий насчитает получатель.</p>
+<div class="two"><div class="ctl"><b>Что сломать</b><div class="btn" data-k="mode"><button data-v="lost">Отправка потерялась</button><button data-v="skip">Сбор не запустился</button><button data-v="rest">Процесс перезапустился</button></div></div>
+<div class="ctl"><b>Сведения о начале ряда</b><div class="btn"><button data-t="start">Передавать время старта</button><button id="clr">Починить всё</button></div></div></div>
+<div class="tl"><table id="t"></table></div>
+<div class="figs"><div><b id="tot"></b><span>событий произошло</span></div><div><b id="cu"></b><span>насчитал получатель cumulative</span></div><div><b id="de"></b><span>насчитал получатель delta</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Две независимые характеристики счётчика</h2>
+<p>Их легко перепутать, потому что обе говорят о росте числа.</p>
+<dl>
+<dt>Монотонность</dt><dd>Свойство того, <em>что</em> измеряют. Принятые заказы только прибавляются, значит сумма монотонна. Заказы в работе прибавляются и убывают, значит нет. В OpenTelemetry для первых есть Counter, для вторых UpDownCounter.</dd>
+<dt>Временная семантика (temporality)</dt><dd>Свойство того, <em>как</em> передают: какой отрезок времени описывает каждая точка. Код приложения <code>counter.Add(ctx, 1)</code> от этого выбора не меняется, его делают в настройках экспорта.</dd>
+</dl>
+<p>Пусть за три минуты произошло 3, 5 и 4 события:</p>
+<div class="tl"><svg viewBox="0 0 640 230" role="img" aria-label="Cumulative точки охватывают отрезки от старта, delta точки соседние отрезки" style="max-width:760px;min-width:560px">
+<g font-size="15" fill="var(--ink)"><text x="0" y="20" font-weight="700">Cumulative: начало на месте</text><text x="0" y="146" font-weight="700">Delta: начало сдвигается</text></g>
+<g fill="var(--acc)"><rect x="0" y="32" width="200" height="22" rx="4"/><rect x="0" y="60" width="400" height="22" rx="4"/><rect x="0" y="88" width="600" height="22" rx="4"/><rect x="0" y="160" width="196" height="22" rx="4"/><rect x="202" y="160" width="196" height="22" rx="4"/><rect x="404" y="160" width="196" height="22" rx="4"/></g>
+<g font-size="15" font-weight="700" fill="var(--bg)"><text x="10" y="48">3</text><text x="10" y="76">8</text><text x="10" y="104">12</text><text x="10" y="176">3</text><text x="212" y="176">5</text><text x="414" y="176">4</text></g>
+<g stroke="var(--line)" stroke-width="1.5"><line x1="0" x2="600" y1="200" y2="200"/><line x1="1" x2="1" y1="195" y2="205"/><line x1="200" x2="200" y1="195" y2="205"/><line x1="400" x2="400" y1="195" y2="205"/><line x1="600" x2="600" y1="195" y2="205"/></g>
+<g font-size="14" fill="var(--mut)"><text x="0" y="224">старт</text><text x="200" y="224" text-anchor="middle">1 мин</text><text x="400" y="224" text-anchor="middle">2 мин</text><text x="600" y="224" text-anchor="middle">3 мин</text></g></svg></div>
+<p style="margin-top:14px">Каждая точка описывает отрезок, поэтому несёт два времени: начало отрезка и его конец. У cumulative начало повторяется от точки к точке, у delta начало новой точки равно концу предыдущей. По этим временам получатель отличает разрыв от непрерывного ряда.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему cumulative прощает потерю</h2>
+<p>Получатель увидел 30, затем пустоту, затем 140. Он не знает, что было в пропущенную минуту, но знает, что между крайними точками произошло 110 событий. Подробность потеряна, итог цел. Следующая точка всегда содержит всё предыдущее.</p>
+<p>Delta-точка 70 существовала в одном экземпляре. Если её не доставили и не повторили, эти 70 событий исчезли навсегда, а получатель увидит только пустое место. Повторная отправка тоже опасна: если первая попытка на самом деле дошла, прирост сложится дважды. Лишняя копия cumulative-точки безвредна, она говорит то же самое.</p>
+<h3>Потеря отправки и пропуск сбора не одно и то же</h3>
+<p>Попробуй оба режима для одной минуты. Если не состоялся сам сбор, прирост остался в памяти процесса, и следующая delta-точка охватит две минуты сразу. Ничего не потеряно. Если сбор прошёл, процесс уже обнулил прирост и считает дело сделанным, а сообщение пропало в сети.</p>
+<h3>Перезапуск задевает обоих</h3>
+<p>События после последней успешной отправки жили в памяти процесса и погибли вместе с ним. Этого не исправит ни один из способов. Дальше они расходятся: delta просто продолжает слать приросты, а cumulative начинает с нуля, и получатель должен догадаться о сбросе.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Монотонность позволяет заметить перезапуск</h2>
+<p>Пришли значения <code>100, 130, 20</code>. Счётчик не может убывать, значит между второй и третьей точкой он начался заново. Получатель берёт 20 как прирост после сброса: <code>30 + 20 = 50</code>. Так поступают <code>rate()</code> и <code>increase()</code> в Prometheus.</p>
+<p>Догадка держится на одном признаке: число уменьшилось. Отсюда две ловушки.</p>
+<h3>Скрытый сброс</h3>
+<p>Процесс перезапустился и до следующей точки успел насчитать больше, чем было раньше. Уменьшения нет, сброс не заметен, часть событий пропала из расчёта. Воспроизведи: почини всё и перезапусти только вторую минуту. Старый итог был 30, новый за полминуты дошёл до 35, и получатель видит обычный рост. Затем включи время старта: оно изменилось, и догадываться больше не нужно.</p>
+<h3>Немонотонное значение под видом счётчика</h3>
+<p>Глубина очереди <code>5, 8, 3, 6</code>. Если применить к ней логику сбросов, получится <code>3 + 3 + 3 = 9</code>, хотя очередь выросла на единицу. Поэтому признак монотонности входит в описание метрики: он решает, что означает уменьшение, перезапуск или обычную жизнь.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Кто хранит память</h2>
+<p>Надёжность cumulative не бесплатна. Чтобы прислать итог, источник обязан помнить каждое сочетание меток с самого старта, даже если оно встретилось один раз. При delta значение можно отдать и забыть.</p>
+<dl>
+<dt>Cumulative</dt><dd>Память у источника, растёт с числом рядов. Получатель прост, может опрашивать когда угодно и несколькими копиями. Так устроен Prometheus.</dd>
+<dt>Delta</dt><dd>Источник почти без памяти. Удобно для коротких функций и для StatsD. Складывать и хранить приходится дальше по пути, и доставка должна быть надёжной.</dd>
+</dl>
+<h3>Перевод delta в cumulative</h3>
+<p>Сборщик берёт это на себя: держит сумму для каждого ряда и прибавляет приросты. Теперь память и риск перезапуска переехали к нему. И все точки одного ряда должны приходить на один и тот же экземпляр. Если два сборщика за балансировщиком сложат по половине приростов, каждый опубликует свой неполный итог с одинаковым адресом, и ряд превратится в пилу. У ряда должен быть один писатель, как и в уроке про идентичность.</p>
+<p>Обратный перевод тоже требует памяти, хотя бы предыдущего значения. А первая точка после старта сборщика неоднозначна: неизвестно, какая часть итога накопилась раньше.</p>
+<p class="sm">Источники: <a href="https://opentelemetry.io/docs/specs/otel/metrics/data-model/#temporality">OpenTelemetry, Temporality</a>, <a href="https://opentelemetry.io/docs/specs/otel/metrics/data-model/#resets-and-gaps">Resets and Gaps</a>, <a href="https://prometheus.io/docs/concepts/metric_types/#counter">Prometheus, Counter</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Облачная функция живёт секунды и обрабатывает 1–3 события. Счётчик отправляется перед завершением, каждый запуск получает новый идентификатор экземпляра. Хранилище принимает только cumulative. Команда жалуется: <code>increase()</code> почти всегда ноль, а число рядов растёт. Почему, и поможет ли включить на функции delta?</p>
+<details><summary>Показать ответ</summary><p>Каждый запуск создаёт новый ряд из одной точки, а прирост считается между точками одного ряда, поэтому считать нечего. Если хранилище знает время старта, оно может учесть и первую точку, но рядов меньше не станет. Одна delta на функции не поможет: хранилище её не примет. Помогает связка: функция шлёт delta без идентификатора запуска, а сборщик складывает приросты всех запусков в один cumulative-ряд. Цена: у этого ряда должен быть ровно один сборщик, он держит состояние, и потерянная по дороге delta уже не вернётся.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const V=[30,70,40,60,20,70,40,50];
+const st={mode:'lost',start:false,f:['','','lost','','','','','']};
+function calc(f,start){
+  let c=0,acc=0,gen=0,pv=0,pg=0,cs=0,ds=0;const cum=[],del=[];
+  V.forEach((v,i)=>{
+    // Рестарт в середине минуты: первая половина событий и всё неотправленное погибли.
+    if(f[i]==='rest'){c=v/2;acc=v/2;gen++}else{c+=v;acc+=v}
+    if(f[i]==='lost'){cum.push(null);del.push(null);acc=0}
+    else if(f[i]==='skip'){cum.push(null);del.push(null)}
+    else{
+      const reset=c<pv||(start&&gen!==pg);cum.push([c,reset]);cs+=reset?c:c-pv;pv=c;pg=gen;
+      del.push([acc]);ds+=acc;acc=0;
+    }
+  });
+  return {cum,del,cs,ds};
+}
+function draw(){
+  const r=calc(st.f,st.start),N={lost:'потеря',skip:'нет сбора',rest:'рестарт'},tot=V.reduce((a,b)=>a+b);
+  const cell=p=>p?`<td><span class="${p[1]?'rs':''}">${p[0]}${p[1]?' ↺':''}</span></td>`:'<td><span class="miss">нет</span></td>';
+  $('t').innerHTML=`<tr><th>Нажми на минуту</th>${V.map((_,i)=>`<td><button id="m${i}" data-i="${i}" aria-pressed="${!!st.f[i]}">${st.f[i]?N[st.f[i]]:i+1}</button></td>`).join('')}</tr><tr><th>Произошло событий</th>${V.map(v=>`<td><span>${v}</span></td>`).join('')}</tr><tr><th>Точка cumulative</th>${r.cum.map(cell).join('')}</tr><tr><th>Точка delta</th>${r.del.map(cell).join('')}</tr>`;
+  $('tot').textContent=tot;$('cu').textContent=r.cs;$('de').textContent=r.ds;$('cu').className=r.cs===tot?'pos':'neg';$('de').className=r.ds===tot?'pos':'neg';
+  const has=k=>st.f.includes(k),hidden=calc(st.f,true).cs-r.cs,last=['lost','skip'].includes(st.f[7]);
+  let m;
+  if(!st.f.some(Boolean))m='Пока всё доставлено, оба способа дают один и тот же ответ. Разница появляется только при сбоях.';
+  else if(hidden>0)m=`Скрытый сброс: после перезапуска счётчик обогнал старое значение, уменьшения не видно, и ${hidden} событий выпали из расчёта. Включи передачу времени старта.`;
+  else if(has('rest'))m='Перезапуск в середине минуты: события до него не успели отправиться и пропали у обоих. ↺ отмечает точку, где получатель cumulative понял, что счёт начался заново.'+(has('lost')?' А потерянная отправка до перезапуска не восстановится: следующая точка уже не содержит старого итога.':'');
+  else if(has('lost'))m='Следующая точка cumulative содержит всё, что было раньше, поэтому прирост восстановился. Потерянная delta не повторится.'+(last?' Последняя минута недоступна обоим: следующей точки ещё не было.':'');
+  else m='Сбор не запустился, прирост остался в памяти процесса. Следующая delta-точка больше обычной: она описывает более длинный отрезок.'+(last?' Последняя минута пока не видна никому, её принесёт следующий сбор.':'');
+  $('msg').textContent=m;
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-i],#clr');if(!b)return;if(b.id==='clr')st.f=st.f.map(()=>'');else{const i=+b.dataset.i;st.f[i]=st.f[i]===st.mode?'':st.mode}const id=b.id;render();$(id).focus()});
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>
