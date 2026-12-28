@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Очередь диска и закон Литтла</title>
+<meta name="claude:search" content="Интерактивный урок на русском о глубине очереди: читатель добавляет одновременные запросы к диску с четырьмя слотами и видит, где пропускная способность перестаёт расти, а задержка начинает. Дальше калькулятор IOPS и размера операции, график задержки от загрузки и проверка метрик законом Литтла. Синяя шапка со слотами. iodepth, await, aqu-sz, util.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#1240e0;--lime:#dfe7ff;--cor:#ff8a5c;--hot2:#ffc2a8;--hm:#c9d5ff;--hl:#7f98f5;--hs:#0d31b3;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1230,#eaeefb);--mut:light-dark(#4b5470,#a9b2cc);--soft:light-dark(#eef2ff,#141c36);--line:light-dark(#bcc6e2,#3b4566);--acc:light-dark(#1240e0,#a9bcff);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#1240e0,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.sl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 14px;min-height:46px}.sl i{width:34px;height:34px;border-radius:5px;background:var(--acc)}.sl .q{background:var(--cor)}.sl .e{background:none;border:2px dashed var(--line)}.sl span{width:2px;height:44px;background:var(--mut);margin:0 6px}
+</style></head><body>
+<header><div class="in">
+<h1>Диск не замедлился, к нему просто выросла очередь</h1>
+<p>У этого диска четыре независимых слота, и каждый обслуживает запрос ровно 1 мс. Увеличивай число запросов, которые программа держит в работе одновременно. До какого-то места это ускоряет работу, а потом только удлиняет ожидание.</p>
+<label class="ctl"><b>Одновременно в работе: <span id="lv"></span></b><input type="range" min="1" max="24" data-r="L"></label>
+<div class="sl" id="sl"></div>
+<p class="key"><span><i></i>обслуживается</span><span><i class="hot"></i>ждёт слот</span></p>
+<div class="figs"><div><b id="io"></b><span>операций в секунду</span></div><div><b id="sv"></b><span>обслуживание</span></div><div><b id="qu"></b><span>ожидание в очереди</span></div><div><b id="la"></b><span>полная задержка</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Четыре числа, которые легко перепутать</h2>
+<dl>
+<dt>IOPS</dt><dd>Сколько операций завершилось за секунду.</dd>
+<dt>Пропускная способность</dt><dd>Сколько байтов прошло за секунду. Это IOPS, умноженные на средний размер операции.</dd>
+<dt>Задержка</dt><dd>Сколько прожила одна операция: ожидание плюс обслуживание.</dd>
+<dt>Глубина очереди</dt><dd>Сколько операций начато и ещё не закончено. Сюда входят и те, что ждут, и те, что уже обслуживаются.</dd>
+</dl>
+<p>В шапке видно, как они связаны. От одного запроса до четырёх растут IOPS, а задержка стоит: ты занимаешь простаивающие слоты. После четырёх IOPS стоят, а задержка растёт. Точка перегиба и есть насыщение. Дальше каждый новый запрос ничего не ускоряет, он только ждёт.</p>
+<p>Само устройство при этом не изменилось: обслуживание всё так же занимает 1 мс. Поэтому рост полной задержки ещё не доказывает, что диск стал хуже. Сначала смотрят, выросло ли ожидание.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Во что упрётся диск: в операции или в байты</h2>
+<p>Возьмём диск с двумя пределами: 20 000 операций в секунду и 500 MiB/с. Какой из них сработает первым, решает размер операции.</p>
+<label class="ctl"><b>Размер операции: <span id="zv"></span></b><input type="range" min="2" max="11" data-r="z"></label>
+<div class="bars" id="lim"></div>
+<p class="msg" id="lm" aria-live="polite"></p>
+<p>Поэтому фраза «диск выдаёт 20 тысяч IOPS» без размера операции ничего не обещает. База, которая читает страницы по 8 KiB, упрётся в операции. Компактификация, которая гонит файлы кусками по мегабайту, упрётся в байты и при этом покажет скромные 500 IOPS. На графике IOPS она выглядит безобидно, хотя забрала всю полосу.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Закон Литтла: проверка, что метрики не врут</h2>
+<p>Представь кафе. Каждую минуту входят 2 человека, каждый проводит внутри 10 минут. Сколько людей внутри? В среднем 20. Неважно, как они распределены и кто чего ждёт. Важно, чтобы люди не накапливались без конца и никто не исчезал.</p>
+<pre><code>L = λ · W
+L — сколько операций внутри в среднем
+λ — сколько завершается в секунду
+W — сколько в среднем живёт одна, в секундах</code></pre>
+<p>Закон не говорит, на что способен диск. Он говорит, что три измерения с одной границы обязаны сойтись. Введи показания и посмотри.</p>
+<div class="two"><div>
+<label class="ctl"><b>Операций в секунду, λ: <span id="av"></span></b><input type="range" min="1000" max="15000" step="1000" data-r="a"></label>
+<label class="ctl"><b>Средняя задержка, W: <span id="wv"></span></b><input type="range" min="1" max="20" data-r="w"></label>
+<label class="ctl"><b>Измеренная глубина: <span id="mv"></span></b><input type="range" min="2" max="150" data-r="m"></label>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="ex"></b><span>должно быть внутри по закону</span></div><div><b id="df"></b><span>измерено относительно расчёта</span></div></div></div>
+<p class="msg" id="lw" aria-live="polite"></p>
+<p>Самая частая причина расхождения — разные границы. Глубину сняли с устройства, а задержку — с приложения, где операция ещё стояла в своей очереди. Тогда разница показывает, сколько операций ждёт выше диска, и это полезный результат.</p>
+<p>Есть два ограничения. Закон связывает только <strong>средние</strong>, подставлять p99 нельзя. И он верен, когда система устоялась: если очередь растёт, вход и выход уже не равны.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему задержка растёт раньше 100%</h2>
+<p>В модели из шапки запросы одинаковы, и до насыщения никто не ждёт. В жизни они приходят неровно и длятся по-разному. Иногда два приходят подряд, и второй ждёт, хотя в среднем диск полупустой. Если и приход, и длительность случайны, простейшая модель с одним обслуживающим даёт такую кривую.</p>
+<svg data-c id="mm" height="250" role="img" aria-label="Средняя задержка в зависимости от загрузки"></svg>
+<label class="ctl"><b>Загрузка: <span id="uv"></span></b><input type="range" min="5" max="97" data-r="u"></label>
+<p class="msg" id="um" aria-live="polite"></p>
+<p>Отсюда два вывода. Безопасного порога загрузки «для всех» нет: он зависит от разброса. И средняя за минуту загрузка 60% может скрывать десять секунд на 100%, за которые накопилась вся очередь.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что показывает iostat</h2>
+<dl>
+<dt><code>r/s</code>, <code>w/s</code></dt><dd>Завершённые запросы к устройству, уже после склейки соседних. Вызовов <code>read()</code> в программе могло быть больше, часть ответов дал page cache.</dd>
+<dt><code>r_await</code>, <code>w_await</code></dt><dd>Средняя полная задержка. Ожидание и обслуживание сложены вместе, разделить их по этому числу нельзя.</dd>
+<dt><code>aqu-sz</code></dt><dd>Средняя глубина на устройстве. Это L для тех же границ, поэтому её и сверяют с <code>(r/s + w/s) · await</code>.</dd>
+<dt><code>%util</code></dt><dd>Доля времени, когда в работе был хотя бы один запрос. Для SSD, который обслуживает десятки запросов параллельно, 100% означает «не простаивал», а не «исчерпан». Документация <code>iostat</code> говорит об этом прямо.</dd>
+</dl>
+<h3>Как отличить медленное обслуживание от очереди</h3>
+<p>Измени число одновременных запросов. Если при глубине 1 задержка уже плохая, медленно обслуживание. Если при глубине 1 хорошо, а при 32 плохо, это очередь. По одной цифре под нагрузкой эти случаи не различить.</p>
+<p class="sm">Источники: <a href="https://man7.org/linux/man-pages/man1/iostat.1.html">iostat(1)</a>, <a href="https://docs.kernel.org/block/blk-mq.html">Linux, blk-mq</a>, J. D. C. Little, A Proof for the Queuing Formula: L = λW (1961). Диск со слотами и пределы 20 000 IOPS и 500 MiB/с придуманы для примера. Кривая — модель M/M/1: W = S / (1 − ρ), S = 1 мс.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>На дашборде диск: 6000 операций в секунду, <code>await</code> 0,5 мс, <code>aqu-sz</code> 3. Приложение при этом сообщает среднюю задержку операции 10 мс. Кто-то из них ошибается?</p>
+<details><summary>Показать ответ</summary><p>Никто. Для границы устройства всё сходится: 6000 · 0,0005 = 3. Для границы приложения внутри должно быть 6000 · 0,010 = 60 операций. Значит, около 57 из них ждут выше устройства: в очереди пула потоков, на блокировке или в очереди самой программы. Менять диск бесполезно, искать нужно между приложением и блочным слоем.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const st={L:8,z:3,a:5000,w:6,m:30,u:60};
+const go=ui(st,()=>{
+  const L=st.L,b=Math.min(4,L),W=Math.max(1,L/4);
+  $('lv').textContent=L;$('sl').innerHTML=Array.from({length:4},(_,i)=>`<i class="${i<b?'':'e'}"></i>`).join('')+'<span></span>'+'<i class="q"></i>'.repeat(L-b);
+  $('io').textContent=num(b*1000);$('sv').textContent='1 мс';$('qu').textContent=num(W-1,2)+' мс';$('qu').className=W>1?'neg':'pos';$('la').textContent=num(W,2)+' мс';
+  $('msg').textContent=L<4?'Есть свободные слоты. Каждый новый запрос добавляет тысячу операций в секунду и никого не задерживает.':L===4?'Все слоты заняты, никто не ждёт. Это лучшая точка: полная скорость при минимальной задержке.':`Скорость та же, что при четырёх, а запрос живёт в ${num(W,2)} раза дольше. Выигрыша нет, есть только очередь из ${L-4}.`;
+  const kb=2**(st.z-0),by=20000*kb/1024,mb=Math.min(by,500),ops=mb*1024/kb;
+  $('zv').textContent=kb>=1024?kb/1024+' MiB':kb+' KiB';
+  $('lim').innerHTML=bar('Операции',num(ops)+' из 20 000 в секунду',[[ops/200,by<=500?'hot':'']])+bar('Байты',num(mb)+' из 500 MiB/с',[[mb/5,by>500?'hot':'']]);
+  $('lm').textContent=by<=500?'Предел — число операций. Полоса ещё свободна, поэтому более крупные операции дадут больше байтов бесплатно.':'Предел — полоса. Операций мало, но каждая большая, и диск занят полностью.';
+  const e=st.a*st.w/1000,k=st.m/e;$('av').textContent=num(st.a);$('wv').textContent=st.w+' мс';$('mv').textContent=st.m;$('ex').textContent=num(e);$('df').textContent=num(k*100)+'%';$('df').className=k>.85&&k<1.15?'pos':'neg';
+  $('lw').textContent=k>.85&&k<1.15?'Сходится. Похоже, все три числа сняты с одной границы.':k<1?`Внутри измеренной границы видно меньше, чем следует из задержки. Около ${num(e-st.m)} операций живут где-то ещё: задержку мерили шире, чем глубину.`:'Измерено больше, чем следует из скорости и задержки. Проверь, не входит ли в глубину чужая нагрузка и не растёт ли очередь прямо сейчас.';
+  const f=u=>1/(1-u/100);$('uv').textContent=st.u+'%';
+  chart('mm',{x:[0,100],y:[0,35],xt:[0,25,50,75,100],yt:[0,10,20,30],xf:v=>v+'%',yf:v=>v+' мс',L:56,lines:[{p:Array.from({length:98},(_,i)=>[i,f(i)])}],dots:[[st.u,f(st.u),'var(--cor)',7]]});
+  $('um').textContent=`При загрузке ${st.u}% операция в среднем живёт ${num(f(st.u),1)} мс, из них ${num(f(st.u)-1,1)} мс ждёт. Обслуживание по-прежнему 1 мс.`;
+});
+}</script></body></html>

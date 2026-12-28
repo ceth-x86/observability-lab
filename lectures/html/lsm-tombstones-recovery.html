@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Удаление и восстановление LSM</title>
+<meta name="claude:search" content="Интерактивный урок на русском об удалении в LSM: почему удаление — это запись, когда можно выбросить надгробие и как удалённый ключ воскресает. Затем читатель прерывает компактификацию на любом шаге и видит, что восстановит MANIFEST. Кирпичная шапка с уровнями. Tombstone, GC, parts.json, orphan files.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#8a2c17;--lime:#ffe0cf;--cor:#ffbf2e;--hot2:#ffd98a;--hm:#f3c5b4;--hl:#c4755f;--hs:#6f210f;--bg:light-dark(#fff,#180c08);--ink:light-dark(#26100a,#f9ede8);--mut:light-dark(#67524a,#c9aea4);--soft:light-dark(#fdf1eb,#2b1610);--line:light-dark(#dcc2b7,#5e4035);--acc:light-dark(#8a2c17,#ffb79c);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a2c17,#ffb79c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.lev{display:grid;gap:7px;margin:16px 0}.lev>div{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:10px;align-items:center}.lev>div>div{min-height:48px;border:1.5px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lev i{font-style:normal;font-weight:600;line-height:1.3;padding:6px 12px;border-radius:4px;background:var(--acc);color:var(--g);font-size:15px}.lev .t{background:var(--cor);color:#1b0d05}
+.st{display:grid;gap:6px;margin:14px 0}.st div{padding:9px 14px;border-radius:6px;border:1.5px solid var(--line);background:var(--bg)}.st .d{background:var(--acc);color:var(--bg);border-color:var(--acc)}.st .b{border:0;padding:2px 0;color:var(--bad);font-weight:700;background:none}
+</style></head><body>
+<header><div class="in">
+<h1>Ключ удалили, а через час он вернулся</h1>
+<p>В LSM нельзя стереть строку: файлы не меняются. Удаление — это ещё одна запись, надгробие, со словами «этого ключа больше нет». Сливай уровни сверху вниз и смотри, что ответит чтение. Потом включи нетерпеливое правило.</p>
+<div class="btn" data-k="r"><button data-v="end">выбрасывать надгробие, только когда ниже ничего нет</button><button data-v="now">выбрасывать при первом слиянии</button></div>
+<div class="lev" id="lv"></div>
+<div class="btn"><button id="nx" class="p"></button><button id="rs">Сначала</button></div>
+<div class="figs"><div><b id="rd"></b><span>ответ на чтение ключа <code>user:42</code></span></div><div><b id="cp"></b><span>записей об этом ключе на диске</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему надгробие нельзя выбросить рано</h2>
+<p>Чтение идёт от свежего к старому и останавливается на первой записи о ключе. Надгробие — такая же запись, просто она говорит «нет». Оно не уничтожает старые версии, а <em>заслоняет</em> их. Убери заслон, пока за ним что-то есть, и старая версия снова станет самой свежей.</p>
+<p>Поэтому выбросить его можно только тогда, когда точно известно: глубже нет ни одной старой версии этого ключа. На последнем уровне это верно всегда. Раньше — если по границам файлов видно, что ниже этот диапазон никто не охватывает.</p>
+<p>Есть и второе условие. Если кто-то читает старый снимок, для него удаления ещё не было, и прежнее значение обязано остаться. Забытый открытый снимок способен неделями удерживать место.</p>
+<h3>То же самое между репликами</h3>
+<p>Удаление дошло до двух реплик из трёх, третья была выключена. Если первые две уберут надгробие до её возвращения, она принесёт старое значение, и сверка разошлёт его остальным. Поэтому в распределённых базах надгробия хранят заведомо дольше, чем может отсутствовать узел. В Cassandra по умолчанию это десять дней.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Удаление занимает место, а не освобождает</h2>
+<p>Сразу после команды «удалить половину» диск занят чуть больше, чем до неё. Место появится, когда слияние дойдёт до старых данных. Если в этот участок никто не пишет, оно может не дойти никогда.</p>
+<p>Вторая неприятность — чтение по диапазону. Представь очередь: задачи добавляют в конец и удаляют из начала. В начале накапливаются тысячи надгробий. Запрос «дай первую задачу» читает и отбрасывает их все, чтобы вернуть одну живую. В таблице десять строк, а запрос идёт секунду.</p>
+<dl>
+<dt>Удалить по сроку</dt><dd>Лучший способ — не удалять ключи, а выбросить файл целиком. Для этого данные делят по времени. VictoriaMetrics удаляет месячный раздел, когда вышел срок хранения, Prometheus — блок.</dd>
+<dt>Удалить ряд</dt><dd>В VictoriaMetrics удалённый через API ряд сразу перестаёт показываться, а место освобождается при следующих слияниях. Старые месяцы могут больше никогда не сливаться сами, тогда место не вернётся без принудительного слияния. Документация предупреждает: это средство для разовой уборки, а не для управления сроком хранения.</dd>
+<dt>Prometheus</dt><dd>Пишет надгробия в отдельный файл рядом с блоком и фильтрует данные при чтении. Блок переписывается позже, при слиянии или по отдельной команде.</dd>
+</dl>
+<p>Практический вывод: лишнюю кардинальность дешевле не впустить, чем удалить. Об этом урок про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cardinality.html">кардинальность</a>.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Какие файлы настоящие: MANIFEST</h2>
+<p>Слияние заменяет файлы 7 и 8 одним файлом 9. Файловая система не умеет сделать это одним действием. Выбери, после какого шага пропало питание, и посмотри, что найдёт база при старте.</p>
+<label class="ctl"><b>Сбой после шага: <span id="kv"></span></b><input type="range" min="0" max="4" data-r="k"></label>
+<div class="two"><div class="st" id="sp"></div><div><div class="figs" style="margin-top:14px"><div><b id="fd"></b><span>файлы в каталоге</span></div><div><b id="mf"></b><span>файлы по MANIFEST</span></div></div><p class="msg" id="om" aria-live="polite" style="min-height:8em"></p></div></div>
+<p>Истина не в содержимом каталога, а в отдельном журнале, <strong>MANIFEST</strong>. Он хранит правки вида «убрать 7 и 8, добавить 9». Одна правка — один <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/wal-framing-torn-writes.html">кадр с контрольной суммой</a>, поэтому она либо есть целиком, либо её нет. В этот миг и происходит замена. Всё до него — подготовка, всё после — уборка.</p>
+<p>В VictoriaMetrics ту же роль играет <code>parts.json</code> в каждом разделе: список действующих частей. Новая часть сначала полностью пишется и сбрасывается на диск, а потом атомарно попадает в список. Каталоги, которых в списке нет, при старте удаляются.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Старт после сбоя целиком</h2>
+<ol>
+<li><strong>Прочитать MANIFEST</strong> и узнать, какие файлы на каких уровнях. Проверить, что они существуют.</li>
+<li><strong>Удалить осиротевшие файлы</strong>: недописанные и уже заменённые.</li>
+<li><strong>Прочитать журнал записей</strong> и заново наполнить MemTable тем, что не успело попасть в SSTable. Повреждённый хвост отрезать.</li>
+<li><strong>Открыть базу</strong> и продолжить слияния.</li>
+</ol>
+<p>Порядок не случаен. MANIFEST хранит и номер, до которого записи уже лежат в файлах, поэтому журнал читают не с начала. А если что-то всё же применится второй раз, вреда не будет: та же версия с тем же номером просто перезапишет себя. Это <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/checkpoint-idempotent-replay.html">идемпотентность</a>, полученная почти бесплатно.</p>
+<p class="sm">Источники: <a href="https://github.com/facebook/rocksdb/wiki/MANIFEST">RocksDB, MANIFEST</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#storage">VictoriaMetrics, Storage</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#how-to-delete-time-series">VictoriaMetrics, How to delete time series</a>, <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/compaction/tombstones.html">Cassandra, Tombstones</a>. В шапке показан один ключ и слияние соседних уровней целиком.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Инженер увидел в каталоге базы файлы, которых нет в MANIFEST, решил, что это потерянные данные, и вручную добавил их обратно в список. Что может пойти не так?</p>
+<details><summary>Показать ответ</summary><p>Скорее всего, это входы уже завершённого слияния или его недописанный результат. Старые входы вернут прежние версии ключей. Хуже всего с удалёнными: их надгробия могли быть законно выброшены при этом самом слиянии, и теперь заслонять старые значения нечему, ключи воскреснут. А недописанный файл просто повреждён. Файл вне списка — не потерянные данные, а мусор, для которого уборка не успела закончиться.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const V={t:['t','надгробие, №9'],b:['','«Мария», №5'],a:['','«Маша», №2']},st={r:'end',last:'end',p:0,k:2};
+self.lsm=(rule,p)=>{const L=[['t'],[],['b'],['a']];for(let i=0;i<p;i++){const m=[...L[i],...L[i+1]];L[i]=[];let top=m.slice(0,1);if(top[0]==='t'&&(rule==='now'||i+1===3))top=[];L[i+1]=top}return L};
+const S=['Записать файл 9','fsync файла 9 и каталога','Дописать в MANIFEST: −7, −8, +9, и fsync','Удалить файлы 7 и 8'],D=['7, 8','7, 8, 9?','7, 8, 9','7, 8, 9','9'],M=['7, 8','7, 8','7, 8','9','9'];
+const X=['Слияние не начиналось. База работает со старыми файлами.','Файл 9 мог записаться не полностью. Это неважно: MANIFEST о нём не знает. При старте файл удалят, а слияние повторят.','Файл 9 цел, но замена не объявлена. База всё равно выберет 7 и 8, а 9 удалит. Работа потеряна, данные нет.','Замена состоялась. Файлы 7 и 8 уже лишние, при старте их уберут. Без MANIFEST здесь пришлось бы гадать, какие файлы новее.','Всё закончено.'];
+const go=ui(st,()=>{
+  if(st.r!==st.last){st.last=st.r;st.p=0}
+  const L=lsm(st.r,st.p),f=L.flat()[0],n=L.flat().length;
+  $('lv').innerHTML=L.map((l,i)=>`<div><b>L${i}</b><div>${l.map(x=>`<i class="${V[x][0]}">${V[x][1]}</i>`).join('')||'<span class="sm">об этом ключе ничего</span>'}</div></div>`).join('');
+  $('rd').textContent=!f||f==='t'?'нет ключа':V[f][1].split(',')[0];$('rd').className=!f||f==='t'?'pos':'neg';$('cp').textContent=n;$('nx').textContent=st.p<3?`Слить L${st.p} в L${st.p+1}`:'Всё слито';$('nx').disabled=st.p>2;
+  $('msg').textContent=st.p===0?'Ключ дважды записали, потом удалили. Надгробие самое свежее, поэтому чтение отвечает «нет».':st.r==='now'?(st.p===1?'Надгробие выбросили на L1, хотя ниже лежат старые версии. Чтение дошло до L2 и нашло «Марию». Удалённый ключ воскрес, и ни одной ошибки в журнале нет.':'Ключ остался жить. Исправить это можно только новым удалением.'):st.p===1?'Надгробие спустилось на L1. Старые версии всё ещё на диске, но заслонены.':st.p===2?'Надгробие встретило версию №5 и уничтожило её. Само осталось: ниже есть ещё одна.':'Последний уровень. Версия №2 уничтожена, заслонять больше нечего, и надгробие исчезло вместе с ней. Только теперь место свободно.';
+  $('kv').textContent=st.k||'ни одного';$('sp').innerHTML=S.map((t,i)=>`${i===st.k?'<div class="b">сбой</div>':''}<div class="${i<st.k?'d':''}">${i+1}. ${t}</div>`).join('')+(st.k===4?'<div class="b">сбой</div>':'');$('fd').textContent=D[st.k];$('mf').textContent=M[st.k];$('om').textContent=X[st.k];
+});
+$('nx').addEventListener('click',()=>{st.p=Math.min(3,st.p+1);go()});$('rs').addEventListener('click',()=>{st.p=0;go()});
+}</script></body></html>

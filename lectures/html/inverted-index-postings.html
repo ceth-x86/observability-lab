@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Инвертированный индекс</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как TSDB находит ряды по меткам: словарь, списки номеров рядов и их пересечение прыжками. Читатель выбирает условия запроса, меняет порядок списков и по шагам видит, какие номера пришлось проверить. Бирюзовая шапка с сеткой рядов. Postings, leapfrog, galloping search, селективность, regex.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#005566;--lime:#c9f4ef;--cor:#ff8f5e;--hot2:#ffc3a6;--hm:#b5dbe0;--hl:#4d8f9b;--hs:#004150;--bg:light-dark(#fff,#06171b);--ink:light-dark(#08201f,#e8f4f4);--mut:light-dark(#48605f,#a3bcc0);--soft:light-dark(#e9f6f6,#0c272d);--line:light-dark(#b3cdd1,#33545b);--acc:light-dark(#00647a,#8fdfe0);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#00647a,#8fdfe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.ps{display:grid;gap:12px;margin:14px 0}.ps b{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;font-size:15px}.ps em{font-style:normal;font-weight:400;color:var(--mut)}.g48{display:grid;grid-template-columns:repeat(48,minmax(0,1fr));gap:2px;margin-top:4px}.g48 i{height:20px;border-radius:2px;background:var(--soft)}.g48 .h{background:color-mix(in srgb,var(--acc) 45%,var(--g))}.g48 .v{background:var(--acc)}.g48 .r{background:var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Сорок восемь рядов, а проверить пришлось несколько</h1>
+<p>Запрос перечисляет метки, база должна найти подходящие ряды. Для каждой метки готов список номеров рядов, у которых она есть. Клетка — номер ряда, заполненная — ряд есть в списке. Выбери условия и порядок, затем пройди пересечение по шагам.</p>
+<div class="btn" id="mt"></div>
+<div class="btn" data-k="o" style="margin-top:10px"><button data-v="s">начинать с короткого списка</button><button data-v="l">начинать с длинного</button></div>
+<div class="ps" id="ps"></div>
+<p class="key"><span><i style="background:color-mix(in srgb,var(--acc) 45%,var(--g))"></i>есть в списке</span><span><i></i>сюда ставили курсор</span><span><i class="hot"></i>попал в ответ</span></p>
+<div class="btn" style="margin-top:12px"><button id="nx" class="p">Следующий прыжок</button><button id="al">До конца</button><button id="rs">Сначала</button></div>
+<div class="figs"><div><b id="sk"></b><span>прыжков по спискам</span></div><div><b id="fl"></b><span>номеров в этих списках всего</span></div><div><b id="an"></b><span>рядов в ответе</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему «инвертированный»</h2>
+<p>Естественно хранить ряд и его метки: «ряд 17: job=api, env=prod». Но запрос спрашивает наоборот: у каких рядов env=prod? По такому хранению пришлось бы обойти все ряды. Поэтому строят обратную таблицу, от метки к рядам. Так же устроен указатель в конце книги: от слова к страницам.</p>
+<dl>
+<dt>Номер ряда</dt><dd>Каждому уникальному набору меток дают целое число. Дальше все работают с ним, а не со строкой на двести байт.</dd>
+<dt>Словарь</dt><dd>Имена и значения меток, каждое записано один раз. Упорядочен, поэтому значение находят двоичным поиском.</dd>
+<dt>Список номеров</dt><dd>По-английски <em>postings list</em>. Для каждой пары «метка = значение» — номера рядов по возрастанию.</dd>
+</dl>
+<p>Ряд с десятью метками попадает в десять списков. Отсюда и цена высокой <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cardinality.html">кардинальности</a>: растут и число рядов, и словарь, и количество коротких списков.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Пересечение прыжками</h2>
+<p>Нужны ряды, которые есть во всех списках сразу. Можно взять первый список целиком, потом выбросить из него тех, кого нет во втором. Но если в первом восемь миллионов номеров, их придётся сначала прочитать. Порядок позволяет иначе.</p>
+<ol>
+<li>В каждом списке стоит курсор. Берём номер под первым, назовём его кандидатом.</li>
+<li>Просим следующий список: перейди к первому номеру <strong>не меньше</strong> кандидата. Эта операция называется <code>Seek</code>.</li>
+<li>Попали точно в кандидата — спрашиваем следующий список. Проскочили дальше — новый кандидат там, и возвращаемся к первому.</li>
+<li>Все списки стоят на одном номере — это ответ.</li>
+</ol>
+<p>Главное здесь в проскакивании. Если редкий список перешёл от 15 сразу к 32, все остальные перепрыгнут этот промежуток, не читая его. Хранить промежуточный результат не нужно, ответы выдаются по одному.</p>
+<h3>Как прыгать дёшево</h3>
+<p>Внутри списка <code>Seek</code> ищет удвоением шага: проверяет через 1, 2, 4, 8 позиций, пока не перелетит, а потом уточняет двоичным поиском. Близкая цель находится почти сразу, далёкая — за логарифм расстояния. Этот приём называют <strong>galloping search</strong>. Он реализован в <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/11_inverted_index_postings_sketches/index/postings.go">лабораторной 11</a>.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Решает не наличие индекса, а избирательность</h2>
+<p>Индекс есть у каждой метки. Но <code>env="prod"</code>, под которое подходят 80% рядов, почти ничего не отсекает. Полезно условие, которое оставляет мало. Поэтому сначала берут самый короткий список: он ведёт, остальные только подтверждают.</p>
+<p>В лабораторной на 10 миллионах рядов оба порядка дали один и тот же единственный ряд. Порядок от длинного занял 3,71 мс, от короткого — 1,91 мс. Разница всего вдвое, потому что прыжки спасают даже плохой порядок. Настоящая беда начинается, когда список приходится сперва построить.</p>
+<h3>Регулярное выражение</h3>
+<p>Для <code>status=~"2.."</code> готового списка нет. Нужно пройти словарь значений, найти подходящие и <strong>объединить</strong> их списки. Для трёх статусов это дёшево. А теперь <code>path=~".*orders.*"</code> на миллионе разных путей: проверяется каждая строка словаря, затем сливаются тысячи списков.</p>
+<div class="bars" id="rx"></div>
+<p>Числа из той же лабораторной. Запрос искал ряды с редким арендатором и любым статусом 2xx. Если сначала собрать все ряды со статусом 2xx в один массив, получится 36 MB на каждый запрос. Полсотни таких запросов одновременно — уже почти 2 GB. Если начать с арендатора, у которого сто рядов, и только проверять у них статус, хватает килобайта.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Отрицание и пустые метки</h2>
+<p>Условие <code>env!="dev"</code> само по себе ничего не находит, оно только вычитает. Нужно множество, из которого вычитать. Если других условий нет, им станет список <em>всех</em> рядов. Поэтому рядом с отрицанием всегда ставят хотя бы одно положительное и избирательное условие. Prometheus запросы совсем без него отклоняет.</p>
+<p>Ещё ловушка: в Prometheus отсутствующая метка и метка с пустым значением — одно и то же. Поэтому <code>env!="dev"</code> вернёт и ряды, у которых <code>env</code> нет вовсе.</p>
+<h3>Что замедляет поиск рядов на практике</h3>
+<ul>
+<li>Регулярное выражение, которое начинается с <code>.*</code>: по словарю нельзя прыгнуть к нужному месту. Выражение <code>api-.*</code> с постоянным началом намного дешевле.</li>
+<li>Метка с миллионом значений: словарь не помещается в кеш.</li>
+<li>Широкий отрезок времени при быстрой смене подов: индекс каждого периода содержит свои, уже мёртвые ряды.</li>
+</ul>
+<p class="sm">Источники: <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/index/postings.go">Prometheus v3.5.0, postings.go</a>, <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/tsdb/docs/format/index.md">Prometheus, Index Disk Format</a>, <a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus, Querying Basics</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/11_inverted_index_postings_sketches/README.md">лабораторная 11, README</a>. Время и память взяты из README лабораторной, прыжки в шапке считает страница.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Два запроса возвращают одни и те же 20 рядов. Первый: <code>{job="api", pod=~"api-7f9c.*"}</code>. Второй: <code>{job="api", pod=~".*7f9c.*"}</code>. Второй в сто раз медленнее. Куда ушло время?</p>
+<details><summary>Показать ответ</summary><p>Не на пересечение: итоговые списки одинаковы. Время ушло на словарь значений метки <code>pod</code>. У первого выражения постоянное начало, и двоичный поиск сразу находит участок со значениями на <code>api-7f9c</code>. У второго начало неизвестно, поэтому регулярное выражение проверяют на каждом имени пода, включая чужие сервисы и поды, умершие недели назад. Чем больше смена подов, тем хуже, хотя ответ не меняется.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const N=48,D={'env="prod"':i=>i%5!==0,'status="500"':i=>(i*7)%11<3,'job="api"':i=>i%3!==1,'tenant="acme"':i=>[7,14,31,43].includes(i)},M=Object.keys(D);
+const P=Object.fromEntries(M.map(m=>[m,Array.from({length:N},(_,i)=>i+1).filter(D[m])]));
+const st={on:[1,0,1,1],o:'s',p:3};
+// Все прыжки считаются заранее, состояние хранит только номер шага.
+self.walk=ls=>{const c=ls.map(()=>0),T=[],R=[];if(!ls.length)return{T,R};let x=ls[0][0];T.push([0,x,'Начинаем с первого номера ведущего списка: '+x+'.']);
+  let guard=0;out:while(guard++<500){let k=0,i=0;while(k<ls.length){const L=ls[i];while(c[i]<L.length&&L[c[i]]<x)c[i]++;if(c[i]>=L.length){T.push([i,null,`В этом списке больше нет номеров от ${x} и выше. Пересечение закончено.`]);break out}
+      const v=L[c[i]];if(v===x){k++;if(!(T.at(-1)[0]===i&&T.at(-1)[1]===v))T.push([i,v,`Ищем ${x}: есть. ${k===ls.length?'Совпали все списки, это ответ.':'Спрашиваем следующий список.'}`])}else{T.push([i,v,`Ищем ${x} или больше: ближайший ${v}. Всё между ними пропустили, новый кандидат ${v}.`]);x=v;k=1}
+      if(k===ls.length)break;i=(i+1)%ls.length}
+    R.push([T.length,x]);x++;const L=ls[0];while(c[0]<L.length&&L[c[0]]<x)c[0]++;if(c[0]>=L.length)break;x=L[c[0]];T.push([0,x,`Ведущий список переходит дальше, к ${x}.`])}
+  return{T,R}};
+$('rx').innerHTML=bar('Сначала собрать все статусы 2xx','36,24 MB на запрос',[[100,'hot']])+bar('Начать с редкого арендатора','1,14 KB на запрос',[[.3,'']]);
+const go=ui(st,()=>{
+  const q=M.filter((_,i)=>st.on[i]).sort((a,b)=>(P[a].length-P[b].length)*(st.o==='s'?1:-1)),w=walk(q.map(m=>P[m]));st.p=Math.min(st.p,w.T.length);const T=w.T.slice(0,st.p),R=w.R.filter(r=>r[0]<=st.p).map(r=>r[1]);
+  $('mt').innerHTML=M.map((m,i)=>`<button data-m="${i}" aria-pressed="${!!st.on[i]}">${m}</button>`).join('');
+  $('ps').innerHTML=q.map((m,i)=>`<div><b><code>${m}</code><em>${P[m].length} из ${N}${i?'':', ведущий'}</em></b><div class="g48">${Array.from({length:N},(_,j)=>{const n=j+1,h=P[m].includes(n);return `<i class="${!h?'':R.includes(n)?'r':T.some(t=>t[0]===i&&t[1]===n)?'v':'h'}"></i>`}).join('')}</div></div>`).join('')||'<p>Условий нет. База вернула бы все ряды.</p>';
+  $('sk').textContent=T.length+' из '+w.T.length;$('fl').textContent=q.reduce((a,m)=>a+P[m].length,0);$('an').textContent=R.length;$('nx').disabled=$('al').disabled=st.p>=w.T.length;$('msg').textContent=T.length?T.at(-1)[2]:'Курсоры стоят в начале списков.';
+});
+$('mt').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b){const i=b.dataset.m;st.on[i]=st.on[i]?0:1;st.p=0;go();document.querySelector(`[data-m="${i}"]`).focus()}});
+document.querySelector('[data-k=o]').addEventListener('click',()=>{st.p=1e9;go()});
+$('nx').addEventListener('click',()=>{st.p++;go()});$('al').addEventListener('click',()=>{st.p=1e9;go()});$('rs').addEventListener('click',()=>{st.p=0;go()});
+}</script></body></html>

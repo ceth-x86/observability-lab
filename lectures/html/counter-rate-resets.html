@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Скорость и сбросы счётчика</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как из накопленного счётчика получают скорость и что происходит при перезапуске приложения. Читатель двигает момент рестарта и интервал опроса и сравнивает правду, наивную разность и расчёт с учётом сбросов. Сливовая шапка с пилой счётчика. PromQL rate, increase, resets, переполнение SNMP.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+</style></head><body>
+<header><div class="in">
+<h1>Счётчик упал до нуля. Сколько событий мы потеряли?</h1>
+<p>Приложение считает запросы. Prometheus раз в несколько секунд записывает текущее число, а сам счётчик живёт в памяти приложения и при перезапуске начинается заново. Передвинь перезапуск и посмотри, что восстановит расчёт, а что уже не вернуть.</p>
+<svg data-c id="ch" height="240" role="img" aria-label="Значение счётчика и точки опроса за 60 секунд"></svg>
+<div class="two" style="margin-top:12px"><div>
+<label class="ctl"><b>Перезапуск на <span id="rv"></span></b><input type="range" min="1" max="59" data-r="r"></label>
+<div class="ctl"><b>Опрос каждые</b><div class="btn" data-k="i"><button data-v="5">5 с</button><button data-v="10">10 с</button><button data-v="20">20 с</button><button data-v="30">30 с</button></div></div>
+<div class="ctl"><b>Нагрузка после перезапуска</b><div class="btn" data-k="g"><button data-v="1">прежняя</button><button data-v="6">в 6 раз выше</button></div></div>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="tr"></b><span>событий было на самом деле</span></div><div><b id="nv"></b><span>последнее минус первое</span></div><div><b id="aw"></b><span>с учётом сбросов</span></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему вообще хранят счётчик, а не скорость</h2>
+<p>Само значение счётчика почти бесполезно: «с момента запуска было 48 210 запросов» ничего не говорит о том, что происходит сейчас. Нужна скорость. Приложение могло бы посчитать её само и отдавать готовое «20 запросов в секунду». Но тогда каждый пропущенный опрос терял бы события навсегда.</p>
+<p>Накопленный счётчик терпит пропуски. Если значения были 1000, затем пропуск, затем 1400, то четыреста событий никуда не делись. Мы не знаем, когда именно они случились, зато знаем, что они были. Поэтому источник только накапливает, а скорость считают при запросе:</p>
+<pre><code>скорость = (последнее − первое) / время между ними</code></pre>
+<p>Делят на <strong>фактическое</strong> время между точками, а не на настроенный интервал. Если точка пропала и между соседями 10 секунд вместо 5, деление на 5 завысит скорость вдвое.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что делать, когда число уменьшилось</h2>
+<p>Счётчик событий не умеет уменьшаться. Если следующая точка меньше предыдущей, объяснение одно: он начался заново с нуля. Значит, всё, что накоплено после нуля, — это прирост. Пройдём пары соседних точек:</p>
+<div class="bars" id="ex"></div>
+<p>Сумма 150 за 30 секунд, то есть 5 в секунду. Prometheus делает то же самое чуть иначе: берёт разность крайних точек, 90 − 1000, и на каждом падении прибавляет предыдущее значение, 1060. Результат тот же, 150.</p>
+<h3>Чего этот приём не может</h3>
+<ul>
+<li><strong>Вернуть хвост.</strong> События между последним опросом и перезапуском существовали только в памяти умершего процесса. Чем реже опрос, тем больше потеря. В среднем это половина интервала.</li>
+<li><strong>Увидеть скрытый сброс.</strong> Если к следующему опросу новый счётчик уже обогнал старый, падения нет. Расчёт спокойно вычтет одно из другого и занизит результат. Поставь в шапке ранний перезапуск, опрос 30 с и нагрузку в 6 раз выше.</li>
+</ul>
+<p>Вторая проблема решается, только если источник сам сообщает время начала счёта. В OpenTelemetry для этого есть поле <code>StartTimeUnixNano</code>, в OpenMetrics — <code>_created</code>. Об этом подробнее в уроке про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/monotonicity-temporality.html">монотонность и темпоральность</a>.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Сначала rate, потом sum</h2>
+<p>Два пода считают запросы. Второй перезапустился между первым и вторым опросом.</p>
+<pre><code>pod A:   1000 → 1100 → 1200     прирост 200
+pod B:    500 →    0 →   50     прирост  50
+сумма:   1500 → 1100 → 1250</code></pre>
+<p>Правильный ответ — 250. Но если сперва сложить ряды, а потом искать сброс, расчёт увидит падение с 1500 до 1100 и решит, что с нуля начался <em>весь</em> счётчик. Он прибавит 1100, затем 150 и получит <strong>1250</strong>. Перезапуск одного маленького пода нарисует всплеск в пять раз выше правды.</p>
+<p>Сброс — событие одного процесса, и увидеть его можно только в отдельном ряду. Поэтому пишут <code>sum(rate(x[5m]))</code> и никогда <code>rate(sum(x)[5m:])</code>. По той же причине ряды разных подов нельзя склеивать записывающим правилом до применения <code>rate</code>.</p>
+<h3>Не путай rate с производной gauge</h3>
+<p>Для gauge падение — нормальное явление: температура снизилась, очередь рассосалась. Если применить к нему <code>rate</code>, каждое снижение будет принято за сброс, и получится бессмыслица. Для gauge есть <code>delta</code> и <code>deriv</code>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Переполнение: третий вид падения</h2>
+<p>Старые сетевые счётчики SNMP занимают 32 бита. Дойдя до 4 294 967 295, они начинают с нуля. Посмотри, как быстро это происходит.</p>
+<label class="ctl"><b>Скорость интерфейса: <span id="lv"></span></b><input type="range" min="0" max="4" data-r="l"></label>
+<div class="figs"><div><b id="w32"></b><span>до переполнения 32 бит</span></div><div><b id="w64"></b><span>до переполнения 64 бит</span></div></div>
+<p class="msg" id="wm" aria-live="polite"></p>
+<p>Для расчёта переполнение выглядит как сброс, но означает другое. При сбросе потеряно неизвестно сколько, при переполнении точно известно, сколько: до верхней границы. Prometheus всегда считает падение сбросом и поэтому при переполнении занижает прирост. Лечение — 64-битные счётчики, для интерфейсов это <code>ifHCInOctets</code>.</p>
+<p>У самого Prometheus граница иная. Значения хранятся как <code>float64</code>, и после 2<sup>53</sup>, это примерно 9 · 10<sup>15</sup>, прибавление единицы перестаёт менять число. Для счётчика запросов это недостижимо, для счётчика байтов или наносекунд — уже нет.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#rate">Prometheus, rate()</a>, <a href="https://github.com/prometheus/prometheus/blob/v3.5.0/promql/functions.go">Prometheus v3.5.0, extrapolatedRate</a>, <a href="https://www.rfc-editor.org/rfc/rfc2863.html">RFC 2863, Interfaces MIB</a>. В шапке нет экстраполяции, она разобрана в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/scrape-interval-extrapolation.html">следующем уроке</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Точки счётчика через 15 секунд: 800, 950, 120, 300. Сколько событий насчитает расчёт с учётом сбросов? И больше или меньше их было на самом деле?</p>
+<details><summary>Показать ответ</summary><p>Приросты по парам: 150, затем падение, значит, 120, затем 180. Всего 450 за 45 секунд, то есть 10 в секунду. На самом деле событий было не меньше: между точкой 950 и перезапуском счётчик мог ещё вырасти, и эта часть потеряна. Если приложение перезапускалось внутри интервала дважды, потеряно и всё, что накопил промежуточный экземпляр. Ошибка всегда в сторону занижения.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const st={r:27,i:10,g:1,l:1};
+const V=(t,r,g)=>t<r?200+20*t:20*g*(t-r);
+self.calc=(r,i,g)=>{const p=[];for(let t=0;t<=60;t+=i)p.push([t,V(t,r,g)]);let a=0;for(let k=1;k<p.length;k++)a+=p[k][1]<p[k-1][1]?p[k][1]:p[k][1]-p[k-1][1];return{p,a,n:p.at(-1)[1]-p[0][1],t:20*r+20*g*(60-r),hid:p.some((q,k)=>k&&p[k-1][0]<r&&q[0]>=r&&q[1]>=p[k-1][1])}};
+$('ex').innerHTML=[['1000 → 1060','+60',60],['1060 → 50, упало: считаем от нуля','+50',50],['50 → 90','+40',40]].map(([a,b,w],i)=>bar(a,b,[[w,i===1?'hot':'']])).join('');
+const go=ui(st,()=>{
+  const c=calc(st.r,st.i,st.g),top=Math.max(V(st.r-.01,st.r,st.g),V(60,st.r,st.g))*1.08,last=Math.floor((st.r-.001)/st.i)*st.i,lost=20*(st.r-last);
+  $('rv').textContent=st.r+'-й секунде';
+  chart('ch',{x:[0,60],y:[0,top],xt:[0,10,20,30,40,50,60],yt:[0,Math.round(top/2/100)*100,Math.floor(top/100)*100],xf:v=>v+' с',L:52,lines:[{p:[[0,200],[st.r,200+20*st.r]],w:2,c:'var(--mut)'},{p:[[st.r,0],[60,V(60,st.r,st.g)]],w:2,c:'var(--mut)'}],bands:[[last,st.r]],marks:[[st.r]],dots:c.p.map(q=>[q[0],q[1],'var(--acc)',6])});
+  $('tr').textContent=num(c.t);$('nv').textContent=num(c.n);$('nv').className='neg';$('aw').textContent=num(c.a);$('aw').className=c.a>=c.t*.9?'pos':'neg';
+  $('msg').textContent=c.hid?`Скрытый сброс: к следующему опросу новый счётчик уже выше старого. Падения не видно, и расчёт потерял ${num(c.t-c.a)} событий из ${num(c.t)}.`:`Закрашенный участок — ${num(lost)} событий после последнего опроса. Они умерли вместе с процессом. Всё остальное расчёт восстановил по падению между точками.`;
+  const g=[.1,1,10,40,100][st.l],s=2**32*8/(g*1e9),y=2**64*8/(g*1e9)/31557600;$('lv').textContent=g<1?'100 Мбит/с':g+' Гбит/с';$('w32').textContent=s>=60?num(s/60,1)+' мин':num(s,s<10?2:0)+' с';$('w64').textContent=num(y)+' лет';
+  $('wm').textContent=s<60?`При опросе раз в минуту счётчик успеет обернуться ${s<30?'несколько раз':'хотя бы раз'}, и по двум точкам уже не узнать сколько.`:'При опросе раз в минуту между точками не больше одного переполнения, но прирост всё равно будет занижен.';
+});
+}</script></body></html>

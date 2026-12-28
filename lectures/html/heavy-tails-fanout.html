@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Тяжёлые хвосты и fan-out</title>
+<meta name="claude:search" content="Интерактивный урок на русском по мотивам The Tail at Scale: почему редкая медлительность одного узла становится обычной для запроса к сотне узлов. Читатель меняет число узлов и долю медленных ответов, включает кворум и дублирующий запрос, затем сравнивает лёгкий и тяжёлый хвост. Сливовая шапка с сеткой узлов. Hedged requests, p99.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.nd{display:flex;flex-wrap:wrap;gap:4px;margin:14px 0;min-height:84px;align-content:start}.nd i{width:18px;height:18px;border-radius:3px;background:var(--acc)}.nd .s{background:var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Узел тормозит раз в сто запросов, а пользователь — почти всегда</h1>
+<p>Запрос к базе расходится по всем узлам, и ответ готов, когда ответил последний. Меняй число узлов и смотри, что станет с редкой, почти незаметной медлительностью.</p>
+<div class="two"><div>
+<label class="ctl"><b>Узлов в запросе: <span id="nv"></span></b><input type="range" min="1" max="200" data-r="n"></label>
+<label class="ctl"><b>Узел отвечает медленно: <span id="pv"></span></b><input type="range" min="1" max="50" data-r="p"></label>
+<div class="ctl"><b>Когда ответ готов</b><div class="btn" data-k="k"><button data-v="all">ответили все</button><button data-v="q">все, кроме одного</button><button data-v="h">все, с дублирующим запросом</button></div></div>
+</div><div><div class="figs" style="margin-top:0"><div><b id="ps"></b><span>общих запросов окажутся медленными</span></div><div><b id="ex"></b><span>медленных узлов в одном запросе в среднем</span></div></div>
+<div class="nd" id="nd"></div><button id="re">Ещё один запрос</button></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Откуда берутся 63%</h2>
+<p>Удобнее считать наоборот: какова вероятность, что повезло со всеми? Один узел отвечает быстро в 99% случаев. Два сразу — 0,99 · 0,99. Сто сразу — 0,99 в сотой степени, это 0,366. Значит, в 63,4% запросов хотя бы один узел окажется медленным, а ждать приходится именно его.</p>
+<pre><code>P(медленный запрос) = 1 − (1 − p)ᴺ</code></pre>
+<p>Время такого запроса — не сумма и не среднее, а <strong>максимум</strong> по участникам. Поэтому p99 одного узла превращается почти в медиану всей системы. Так работает и <code>vmselect</code>, который ждёт все <code>vmstorage</code>, и ClickHouse с запросом по всем шардам.</p>
+<p>Отсюда следствие, которое сначала кажется странным. Добавляя узлы, ты уменьшаешь работу каждого и ускоряешь типичный случай, но увеличиваешь шанс нарваться на медленный. С какого-то размера хвост важнее.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Бывают хвосты и хвосты</h2>
+<p>Два сервиса. У обоих ровно 10% запросов дольше 100 мс. По этому числу они одинаковы. Подвинь порог дальше.</p>
+<svg data-c id="tl" height="250" role="img" aria-label="Доля запросов дольше порога у лёгкого и тяжёлого хвоста, логарифмическая шкала"></svg>
+<p class="key"><span><i></i>лёгкий, экспоненциальный</span><span><i class="hot"></i>тяжёлый, степенной</span></p>
+<label class="ctl"><b>Порог: <span id="tv"></span></b><input type="range" min="100" max="1000" step="20" data-r="t"></label>
+<div class="figs"><div><b id="le"></b><span>дольше порога у лёгкого</span></div><div><b id="hv"></b><span>дольше порога у тяжёлого</span></div></div>
+<p class="msg" id="tm" aria-live="polite"></p>
+<p>У лёгкого хвоста каждые следующие 100 мс отсекают девять запросов из десяти. У тяжёлого удвоение порога всего лишь делит долю пополам. Строго <strong>тяжёлым</strong> называют хвост, который убывает медленнее любой экспоненты. На практике это значит, что очень медленные запросы встречаются регулярно, а не «раз в жизни», и по p95 их не предсказать.</p>
+<p>Среднее на тяжёлом хвосте ведёт себя плохо: его определяют несколько самых больших значений. Сегодня одно, завтра другое, хотя сервис не менялся.</p>
+<h3>Откуда хвост берётся в здоровой системе</h3>
+<p>Не обязательно что-то сломано. Пауза сборщика мусора, фоновая <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-compaction-amplification.html">компактификация</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/cpu-throttling.html">троттлинг процессора</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/tcp-loss-retransmission.html">повтор потерянного пакета</a>, очередь за чужим большим запросом. Каждое событие редкое. Но их много видов и много узлов.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Жить с хвостом, а не только лечить его</h2>
+<p>Убрать все причины невозможно. Дин и Баррозу в статье «The Tail at Scale» предлагают строить быстрое целое из ненадёжно быстрых частей, как раньше научились строить надёжное из ненадёжных.</p>
+<dl>
+<dt>Дублирующий запрос</dt><dd>Если узел не ответил за время, в которое обычно укладываются 95%, послать тот же запрос другой реплике и взять первый ответ. Дополнительная нагрузка — около 5%, а медленным запрос будет, только если не повезло дважды. В статье на чтении из BigTable это сократило p99,9 с 1800 до 74 мс ценой 2% лишних запросов.</dd>
+<dt>Не ждать всех</dt><dd>Если ответ годится без одного участника, медленный перестаёт быть проблемой. Но частичный ответ должен быть честно помечен, иначе сумма без одного шарда выглядит как падение трафика.</dd>
+<dt>Меньше участников</dt><dd>Разложить данные так, чтобы запросу требовались не все узлы. Самый надёжный способ, но решается при проектировании.</dd>
+<dt>Короткие очереди</dt><dd>Разрезать большие запросы, чтобы маленькие не стояли за ними. Ограничить фоновую работу.</dd>
+</dl>
+<h3>Где формула обманывает</h3>
+<p>Она считает узлы независимыми. Если все они ждут одну сеть, один диск или разом ушли в компактификацию по расписанию, медлительность приходит ко всем вместе. Тогда запрос тормозит реже, чем обещает формула, зато дублирующий запрос не помогает: вторая реплика стоит по той же причине. А если перегружена вся система, дубли добавят нагрузки и сделают хуже. Поэтому их долю жёстко ограничивают.</p>
+<p>Ещё одна ошибка — назвать p99 системы максимумом из p99 узлов. Максимум берут внутри каждого запроса, а перцентиль потом по всем запросам. Измерять его нужно на стороне того, кто ждёт.</p>
+<p class="sm">Источник: <a href="https://research.google/pubs/the-tail-at-scale/">J. Dean, L. A. Barroso, The Tail at Scale, CACM, 2013</a>. Кривые хвостов — формулы 10<sup>−t/100</sup> и 10/t для t от 100 мс. Дублирующий запрос на странице считает вероятность двух независимых неудач, p².</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Дашборд делает 40 запросов сразу и считается загруженным, когда пришли все. У каждого запроса медленны 2% ответов. Команда снизила p50 каждого запроса вдвое, а пользователи разницы не заметили. Почему?</p>
+<details><summary>Показать ответ</summary><p>Вероятность, что хотя бы один из 40 запросов медленный: 1 − 0,98<sup>40</sup> ≈ 55%. Больше половины загрузок упирается в хвост, а не в типичное время, и ускорение медианы на них не влияет. Помогут меньше обязательных запросов, показ панелей по мере готовности или работа с самими 2%: выяснить, что в них общего.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const st={n:100,p:10,k:'all',t:200,seed:3};
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+self.slow=(n,p,k)=>{if(k==='h')p=p*p;const a=(1-p)**n;return k==='q'?1-a-n*p*(1-p)**(n-1):1-a};
+const pct=v=>num(v*100,v<.0001?4:v<.01?2:v<.1?1:0)+'%';
+const go=ui(st,()=>{
+  const p=st.p/1000,P=Math.max(0,slow(st.n,p,st.k)),r=rnd(st.seed*7919),e=st.k==='h'?p*p:p,a=Array.from({length:st.n},()=>r()<e),c=a.filter(Boolean).length,bad=c>(st.k==='q'?1:0);
+  $('nv').textContent=st.n;$('pv').textContent=num(p*100,1)+'%';$('ps').textContent=pct(P);$('ps').className=P>.1?'neg':'pos';$('ex').textContent=num(st.n*e,st.n*e<.1?3:1);
+  $('nd').innerHTML=a.map(s=>`<i class="${s?'s':''}"></i>`).join('');
+  $('msg').textContent=(bad?`В этом запросе медленных узлов: ${c}. Он ждёт самого медленного.`:c?'Один медленный узел был, но его не ждали.':'В этот раз повезло, медленных узлов нет.')+(st.k==='h'?` С дублем узел медленный, только если не повезло дважды: ${pct(p*p)}.`:st.k==='q'?' Медленным запрос станет, только если отстанут двое.':'');
+  const f=t=>10**(-t/100),h=t=>10/t,xs=Array.from({length:46},(_,i)=>100+i*20);
+  $('tv').textContent=st.t+' мс';
+  chart('tl',{log:1,x:[100,1000],y:[1e-6,1],xt:[100,400,700,1000],yt:[1e-6,1e-4,1e-2,1],xf:v=>v+' мс',yf:v=>num(v*100,v<1e-5?4:v<.01?2:0)+'%',L:74,R:26,lines:[{p:xs.map(t=>[t,Math.max(1e-6,f(t))]).filter(q=>q[1]>1e-6)},{p:xs.map(t=>[t,h(t)]),c:'var(--cor)'}],marks:[[st.t]]});
+  $('le').textContent=f(st.t)<1e-6?'< 0,0001%':pct(f(st.t));$('hv').textContent=pct(h(st.t));
+  const k=h(st.t)/f(st.t);$('tm').textContent=k<1.5?'На этом пороге хвосты неотличимы.':`Запросов дольше ${st.t} мс у тяжёлого хвоста в ${k>1e6?'миллионы раз':num(k)+' раз'} больше, хотя на 100 мс доли были равны.`;
+});
+$('re').addEventListener('click',()=>{st.seed++;go()});
+}</script></body></html>

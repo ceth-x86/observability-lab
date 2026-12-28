@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Count-Min Sketch</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как считать частоты миллионов значений в маленькой таблице. Читатель меняет её ширину и глубину, выбирает значение метки и видит его ячейки, коллизии и минимум, а затем сравнивает оценки частых и редких значений. Бирюзовая шапка с матрицей счётчиков. Heavy hitters, top-k, коллизии.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#005566;--lime:#c9f4ef;--cor:#ff8f5e;--hot2:#ffc3a6;--hm:#b5dbe0;--hl:#4d8f9b;--hs:#004150;--bg:light-dark(#fff,#06171b);--ink:light-dark(#08201f,#e8f4f4);--mut:light-dark(#48605f,#a3bcc0);--soft:light-dark(#e9f6f6,#0c272d);--line:light-dark(#b3cdd1,#33545b);--acc:light-dark(#00647a,#8fdfe0);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#00647a,#8fdfe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.mx{display:grid;gap:4px;margin:14px 0}.mx div{display:grid;gap:4px}.mx i{font:600 13px/34px "Inter","Segoe UI",sans-serif;font-style:normal;text-align:center;border-radius:4px;background:var(--soft);overflow:hidden;font-variant-numeric:tabular-nums}.mx .h{background:var(--acc);color:var(--g)}.mx .m{background:var(--cor);color:#1b0d05}
+@media(max-width:600px){.mx i{font-size:13px;line-height:28px;letter-spacing:-.04em}.mx,.mx div{gap:2px}}
+</style></head><body>
+<header><div class="in">
+<h1>Кто чаще всех, если запомнить всех нельзя</h1>
+<p>Через агент идёт поток из 10 000 точек от двухсот клиентов. Нужно узнать, кто создаёт больше всего. Вместо счётчика на каждого у нас маленькая таблица. Выбери клиента и посмотри, какие ячейки за него отвечают и кто ещё в них попал.</p>
+<div class="btn" id="qs"></div>
+<div class="mx" id="mx"></div>
+<p class="key"><span><i></i>ячейки этого клиента</span><span><i class="hot"></i>наименьшая из них, это и есть ответ</span></p>
+<div class="two" style="margin-top:12px"><label class="ctl"><b>Ширина, w: <span id="wv"></span></b><input type="range" min="4" max="12" data-r="w"></label>
+<label class="ctl"><b>Строк, d: <span id="dv"></span></b><input type="range" min="1" max="6" data-r="d"></label></div>
+<div class="figs"><div><b id="tr"></b><span>точек на самом деле</span></div><div><b id="es"></b><span>оценка таблицы</span></div><div><b id="ov"></b><span>лишнего от чужих</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Как считает таблица</h2>
+<p>Начнём с одной строки. Берём хеш клиента, он указывает на ячейку, прибавляем единицу. Клиентов двести, а ячеек восемь, поэтому в каждую попадают многие, и счётчики складываются. Ячейка говорит: «все, кто сюда попал, вместе дали столько».</p>
+<p>Добавим вторую строку с <em>другой</em> хеш-функцией. Соседи по ячейке там другие. Клиент, которому не повезло попасть рядом с гигантом в первой строке, во второй, вероятно, окажется отдельно от него. Каждая строка завышает ответ на своих соседей. Меньше всего ошиблась та, где число <strong>наименьшее</strong>.</p>
+<h3>Почему минимум, а не среднее</h3>
+<p>Чужие точки могут только прибавить, занизить счёт они не могут. Значит, правда не больше любой из ячеек. Среднее смешало бы лучшую оценку с худшими, а минимум берёт лучшую. Отсюда и название. И отсюда же гарантия: ответ <strong>никогда не меньше</strong> настоящего.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Частые видны хорошо, редкие — плохо</h2>
+<p>Ниже те же клиенты и таблица нужного тебе размера. Сравни первых и последних.</p>
+<div class="btn" data-k="s"><button data-v="16">16 × 4</button><button data-v="64">64 × 4</button><button data-v="256">256 × 4</button></div>
+<div class="bars" id="tp"></div>
+<p class="key"><span><i></i>настоящее число</span><span><i class="hot"></i>завышение</span></p>
+<p class="msg" id="tm" aria-live="polite"></p>
+<p>Завышение у всех примерно одинаковое в точках, но не в долях. Для клиента с двумя тысячами лишние пятьдесят — мелочь. Для клиента с пятью это ошибка в десять раз. Поэтому структуру применяют для поиска <strong>самых частых</strong> (heavy hitters) и не спрашивают у неё о редких.</p>
+<p>Перекос здесь помогает. В телеметрии несколько меток обычно дают большую часть рядов. Если бы все были равны, искать было бы некого.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Как выбрать размер</h2>
+<p>Ошибку задают двумя числами: насколько можно завысить и как часто разрешено нарушить это обещание.</p>
+<div class="two"><label class="ctl"><b>Завышение не больше <span id="ev"></span> всего потока</b><input type="range" min="0" max="4" data-r="e"></label>
+<label class="ctl"><b>Обещание нарушается не чаще <span id="lv"></span></b><input type="range" min="1" max="5" data-r="l"></label></div>
+<div class="figs"><div><b id="cw"></b><span>ширина, e / ε</span></div><div><b id="cd"></b><span>строк, ln(1 / δ)</span></div><div><b id="cm"></b><span>памяти, по 4 байта на ячейку</span></div><div><b id="ce"></b><span>лишнего самое большее при потоке в миллиард</span></div></div>
+<p>Ширина управляет величиной ошибки: чем больше ячеек, тем меньше соседей. Количество строк управляет уверенностью: чтобы ответ оказался плохим, не повезти должно во всех сразу. Строка стоит дёшево, а шанс неудачи уменьшает в e раз, то есть почти втрое.</p>
+<p>Обрати внимание, чего в формулах нет: количества разных клиентов. Их может быть тысяча или миллиард. Но граница считается от <em>всего потока</em> и растёт вместе с ним. Поэтому таблицу обнуляют каждый час или день, иначе старый шум накроет всех.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Таблица не знает имён</h2>
+<p>В ней только числа. Спросить «сколько у клиента 17» можно, а «кто самый большой» — нельзя: имена нигде не записаны. Поэтому рядом держат короткий список кандидатов. Пришла точка — обновили таблицу, спросили оценку, и если она больше наименьшей в списке, клиент занимает его место. Список на сто имён и таблица на несколько десятков килобайт вместе находят первую сотню среди миллионов.</p>
+<dl>
+<dt>Объединение</dt><dd>Таблицы одинакового размера с одинаковыми хешами складываются поячеечно. Так собирают общий счёт с нескольких агентов, как и в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/hyperloglog.html">HyperLogLog</a>, только там берут максимум, а тут сумму.</dd>
+<dt>Осторожное обновление</dt><dd>Можно увеличивать не все ячейки, а только наименьшие. Завышение заметно падает, но складывать такие таблицы уже нельзя без потери точности.</dd>
+<dt>Проверка</dt><dd>Самых больших кандидатов потом пересчитывают точно. Их немного, это недорого.</dd>
+</dl>
+<h3>Три эскиза, три вопроса</h3>
+<ul>
+<li><a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/bloom-filter.html">Фильтр Блума</a>: видели ли мы этот ключ?</li>
+<li>HyperLogLog: сколько разных ключей мы видели?</li>
+<li>Count-Min Sketch: сколько раз мы видели этот ключ?</li>
+</ul>
+<p>В <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/11_inverted_index_postings_sketches/README.md">лабораторной 11</a> утилита <code>cardinality-tool</code> использует два последних вместе. HyperLogLog находит метку с подозрительно большим числом значений, а Count-Min — самые частые пары «метка = значение».</p>
+<p class="sm">Источники: G. Cormode, S. Muthukrishnan, <a href="https://doi.org/10.1016/j.jalgor.2003.12.001">An Improved Data Stream Summary: The Count-Min Sketch and its Applications</a>, 2005, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/11_inverted_index_postings_sketches/probabilistic/cms.go">лабораторная 11, cms.go</a>. Поток на странице придуман: доля клиента убывает как единица, делённая на его место. Таблицу страница заполняет по-настоящему.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Лимит: клиента, который прислал больше миллиона точек за сутки, отключают. Счёт ведёт Count-Min Sketch. Может ли он отключить невиновного? А пропустить нарушителя? Что изменить?</p>
+<details><summary>Показать ответ</summary><p>Невиновного может: оценка завышена на чужие точки, и клиент с 990 тысячами способен перейти границу. Нарушителя не пропустит: оценка не бывает меньше настоящей. Поэтому таблица хороша как первый фильтр: всех, кто по ней превысил порог, ставят на точный счёт, а отключают только по нему. Стоит также сравнить допустимое завышение с порогом. При потоке в 100 миллиардов и ε = 0,001% это миллион, то есть весь лимит целиком, и такая таблица для этой задачи слишком узкая.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const K=200,TOT=10000,H=Array.from({length:K},(_,i)=>1/(i+1)).reduce((a,b)=>a+b),C=Array.from({length:K},(_,i)=>Math.max(1,Math.round(TOT/H/(i+1))));const SUM=C.reduce((a,b)=>a+b);
+const hs=(i,r,w)=>{let x=Math.imul(i+1^r*0x9E3779B1,0x85EBCA77);x^=x>>>15;x=Math.imul(x,0xC2B2AE3D);x^=x>>>13;x=Math.imul(x,0x27D4EB2F);return((x^x>>>16)>>>0)%w};
+self.cms=(w,d)=>{const t=Array.from({length:d},()=>Array(w).fill(0));C.forEach((c,i)=>t.forEach((r,j)=>r[hs(i,j+1,w)]+=c));return{t,q:i=>Math.min(...t.map((r,j)=>r[hs(i,j+1,w)]))}};
+const QS=[0,1,2,7,30,120],st={w:8,d:3,q:7,s:'64',e:2,l:2};
+const go=ui(st,()=>{
+  const s=cms(st.w,st.d),q=s.q(st.q),c=C[st.q];let first=true;
+  $('qs').innerHTML=QS.map(i=>`<button data-q="${i}" aria-pressed="${i===st.q}">клиент ${i+1}</button>`).join('');
+  $('mx').innerHTML=s.t.map((r,j)=>`<div style="grid-template-columns:repeat(${st.w},minmax(0,1fr))">${r.map((v,x)=>{const own=x===hs(st.q,j+1,st.w),m=own&&v===q&&first;if(m)first=false;return `<i class="${m?'m':own?'h':''}">${v}</i>`}).join('')}</div>`).join('');
+  $('wv').textContent=st.w;$('dv').textContent=st.d;$('tr').textContent=num(c);$('es').textContent=num(q);$('ov').textContent='+'+num(q-c);$('ov').className=q-c>c*.5?'neg':'pos';
+  $('msg').textContent=q-c>c*5?'Клиент маленький, и его точек почти не видно за чужими. О таких таблицу не спрашивают.':q-c>c*.5?'Завышение сравнимо с самим числом. Добавь ширины, чтобы стало меньше соседей.':'Клиент большой, и соседи мало меняют его счёт. Порядок величины верный.';
+  const w=+st.s,b=cms(w,4),L=[0,1,2,3,4,19,49,99],mx=Math.max(...L.map(i=>b.q(i)));$('tp').innerHTML=L.map(i=>{const v=b.q(i);return bar('Клиент '+(i+1),`${num(C[i])}, оценка ${num(v)}`,[[C[i]/mx*100,''],[(v-C[i])/mx*100,'hot']])}).join('');
+  const av=C.reduce((a,x,i)=>a+b.q(i)-x,0)/K;$('tm').textContent=`Таблица занимает ${num(w*4*4)} байт. В среднем лишних точек на клиента: ${num(av,av<10?1:0)}.`+(w===256?' Ячеек больше, чем клиентов, почти все сосчитаны верно. Но тогда хватило бы и обычных счётчиков.':'');
+  const e=10**-(st.e+1),dl=10**-st.l,W=Math.ceil(Math.E/e),D=Math.ceil(Math.log(1/dl)),by=W*D*4;$('ev').textContent=num(e*100,Math.max(0,st.e-1))+'%';$('lv').textContent=num(dl*100,Math.max(0,st.l-2))+'%';$('cw').textContent=num(W);$('cd').textContent=D;$('cm').textContent=by<1e6?num(by/1e3,by<1e4?1:0)+' KB':num(by/1e6,1)+' MB';$('ce').textContent=num(e*1e9);
+});
+$('qs').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b){st.q=+b.dataset.q;go();document.querySelector(`[data-q="${st.q}"]`).focus()}});
+}</script></body></html>

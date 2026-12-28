@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Дисперсия на лету</title>
+<meta name="claude:search" content="Интерактивный урок на русском об алгоритме Уэлфорда: как считать среднее и дисперсию потока, храня три числа. Читатель добавляет измерения и видит, как сдвигается среднее и из чего складывается M2, затем ломает наивную формулу большими числами и объединяет статистику двух узлов. Сливовая шапка с осью измерений. Online statistics, M2, численная устойчивость.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+</style></head><body>
+<header><div class="in">
+<h1>Миллион измерений, а в памяти три числа</h1>
+<p>Чтобы посчитать дисперсию по определению, нужны все значения: сначала среднее, потом отклонение каждого от него. Алгоритм Уэлфорда обходится без хранения. Добавляй измерения по одному и смотри, что происходит со средним и с суммой квадратов.</p>
+<svg id="ax" height="130" role="img" aria-label="Измерения на оси, старое и новое среднее"></svg>
+<div class="btn"><button id="ad" class="p">Добавить измерение</button><button id="rs">Сначала</button></div>
+<label class="ctl" style="margin-top:14px"><b>Следующее значение: <span id="xv"></span></b><input type="range" min="0" max="60" data-r="x"></label>
+<div class="figs"><div><b id="n"></b><span>n, сколько измерений</span></div><div><b id="m"></b><span>среднее</span></div><div><b id="M"></b><span>M2, сумма квадратов отклонений</span></div><div><b id="v"></b><span>дисперсия, M2 / n</span></div></div>
+<p class="msg" id="msg" aria-live="polite" style="min-height:6.5em"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Почему нельзя просто прибавить квадрат нового отклонения</h2>
+<p>Пусть были 10 и 20. Среднее 15, сумма квадратов 25 + 25 = 50. Приходит 30, это на 15 больше среднего. Хочется прибавить 15² = 225 и получить 275. Проверим по определению: среднее чисел 10, 20, 30 равно 20, квадраты отклонений 100, 0 и 100. Сумма 200, а не 275.</p>
+<p>Мы ошиблись в двух местах сразу. Новое значение само сдвинуло среднее к себе, поэтому его настоящее отклонение не 15, а 10. И у старых точек отклонения тоже поменялись, потому что центр уехал.</p>
+<h3>Поправка, которая чинит обе ошибки</h3>
+<p>Оказывается, достаточно перемножить два отклонения нового значения: от <strong>старого</strong> среднего и от <strong>нового</strong>.</p>
+<pre><code>до    = x − среднее          = 30 − 15 = 15
+среднее = среднее + до / n   = 15 + 15/3 = 20
+после = x − среднее          = 30 − 20 = 10
+M2    = M2 + до · после      = 50 + 150 = 200</code></pre>
+<p>Разберём 150 на части. Вклад новой точки — 10² = 100. Остаётся 50, это плата за сдвиг центра. Центр уехал на 5, и вклад каждой из двух старых точек вырос в среднем на 5² = 25. Почему именно так: для старых точек прежнее среднее было центром, их отклонения от него в сумме дают ноль, и при сдвиге на d к сумме квадратов добавляется ровно (n − 1) · d².</p>
+<p>В этом и смысл: зная только количество точек и величину сдвига, мы исправляем их общий вклад, не помня ни одной.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>А зачем не взять формулу попроще</h2>
+<p>В учебниках есть короткая: храним сумму значений и сумму их квадратов, а дисперсия равна среднему квадрату минус квадрат среднего. Три числа, одно сложение, порядок не важен. Попробуй на тех же 10, 20 и 30, но сдвинутых на большую величину. Дисперсия от сдвига меняться не должна.</p>
+<label class="ctl"><b>Прибавим к каждому: <span id="ov"></span></b><input type="range" min="0" max="12" data-r="o"></label>
+<div class="figs"><div><b id="tr"></b><span>правильный ответ</span></div><div><b id="na"></b><span>короткая формула</span></div><div><b id="we"></b><span>Уэлфорд</span></div></div>
+<p class="msg" id="om" aria-live="polite"></p>
+<p>Числа на странице считает твой браузер в обычном <code>float64</code>, это настоящий результат. У <code>float64</code> около 16 значащих цифр. Квадрат числа 10⁹ — это 10¹⁸, и единицы в нём уже не помещаются. Короткая формула вычитает два огромных почти равных числа, а разница между ними потерялась ещё при записи. Иногда ответ получается отрицательным, и корень из него даёт <code>NaN</code>.</p>
+<p>Для задержек в миллисекундах это не проблема. Но метка времени в наносекундах имеет порядок 10¹⁸, а счётчик байтов легко достигает 10¹². Уэлфорд работает с отклонениями, они маленькие, поэтому точность не теряется.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Объединить два узла</h2>
+<p>Каждый узел хранит свою тройку: количество, среднее и M2. Сложить дисперсии нельзя: если узлы медленные по-разному, разница между ними тоже часть разброса. Поменяй средние и посмотри.</p>
+<div class="two"><label class="ctl"><b>Узел A, 100 запросов, среднее: <span id="av"></span></b><input type="range" min="10" max="100" step="5" data-r="a"></label>
+<label class="ctl"><b>Узел B, 300 запросов, среднее: <span id="bv"></span></b><input type="range" min="10" max="100" step="5" data-r="b"></label></div>
+<p>У обоих узлов стандартное отклонение внутри себя 5 мс.</p>
+<div class="bars" id="mg"></div>
+<div class="figs"><div><b id="ms"></b><span>стандартное отклонение вместе</span></div><div><b id="mn"></b><span>среднее вместе</span></div></div>
+<p class="msg" id="mm" aria-live="polite"></p>
+<pre><code>δ  = среднееB − среднееA
+M2 = M2A + M2B + δ² · nA · nB / (nA + nB)</code></pre>
+<p>Последнее слагаемое — та же плата за сдвиг центра, только сразу за две группы. Добавление одной точки — частный случай этой формулы с nB = 1 и M2B = 0. Благодаря ей статистику считают параллельно по кускам, а потом сливают, как и <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/hyperloglog.html">эскизы HyperLogLog</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Чего эти три числа не знают</h2>
+<ul>
+<li><strong>Формы.</strong> Два набора с одинаковыми n, средним и M2 могут иметь совершенно разный p99. Для перцентилей нужна <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/metric-types.html">гистограмма</a>.</li>
+<li><strong>Времени.</strong> Состояние копит всё с момента запуска. Чем дольше работает процесс, тем слабее новая точка двигает среднее. Для «последних пяти минут» берут отдельную тройку на каждый короткий интервал и сливают нужные.</li>
+<li><strong>Порядка внутри потока.</strong> Два потока, которые обновляют тройку без блокировки, испортят её: три числа обязаны меняться вместе. Дешевле дать каждому потоку свою тройку и слить при чтении.</li>
+</ul>
+<p>При одном измерении дисперсия набора равна нулю, а выборочная, где делят на n − 1, не определена. Код обязан проверить это до деления.</p>
+<p class="sm">Источники: B. P. Welford, Note on a Method for Calculating Corrected Sums of Squares and Products, Technometrics, 1962; T. F. Chan, G. H. Golub, R. J. LeVeque, Updating Formulae and a Pairwise Algorithm for Computing Sample Variances, 1979. Реализация для сравнения: <a href="https://www.hipparchus.org/xref/org/hipparchus/stat/descriptive/moment/SecondMoment.html">Hipparchus, SecondMoment</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Состояние: n = 4, среднее 50, M2 = 200. Приходит значение 100. Какими станут три числа? И можно ли после этого узнать, какие четыре значения были раньше?</p>
+<details><summary>Показать ответ</summary><p>n = 5. Отклонение до сдвига 50, среднее 50 + 50/5 = 60. Отклонение после сдвига 40, поэтому M2 = 200 + 50 · 40 = 2200. Проверка: сдвиг центра на 10 стоит четырём старым точкам 4 · 100 = 400, новая точка вносит 40² = 1600, вместе 2000. Восстановить старые значения нельзя: одним и тем же трём числам соответствует бесконечно много наборов. В этом и состоит цена компактности.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={x:30,v:[10,20],o:0,a:20,b:60};
+self.wf=v=>{let n=0,m=0,M=0,l=null;for(const x of v){n++;const b=x-m,om=m,oM=M;m+=b/n;const a=x-m;M+=b*a;l={x,b,a,om,oM}}return{n,m,M,l}};
+self.naive=v=>{let s=0,q=0;for(const x of v){s+=x;q+=x*x}return q/v.length-(s/v.length)**2};
+const f1=v=>num(v,Math.abs(v-Math.round(v))<1e-6?0:2);
+function axis(){const s=$('ax'),w=s.clientWidth||800,X=v=>14+(w-28)*v/60,r=wf(st.v),o=r.l;let h=`<line x1="${X(0)}" x2="${X(60)}" y1="70" y2="70" stroke="var(--line)" stroke-width="2"/>`+[0,20,40,60].map(v=>`<text x="${X(v)}" y="126" font-size="13" text-anchor="middle" fill="var(--mut)">${v}</text>`).join('');
+  if(r.n){if(r.n>1)h+=`<line x1="${X(o.om)}" x2="${X(o.om)}" y1="30" y2="104" stroke="var(--mut)" stroke-width="2" stroke-dasharray="4 4"/>`;h+=`<line x1="${X(r.m)}" x2="${X(r.m)}" y1="24" y2="104" stroke="var(--cor)" stroke-width="4"/><text x="${Math.max(40,Math.min(w-40,X(r.m)))}" y="16" font-size="14" text-anchor="middle" fill="#fff">среднее ${f1(r.m)}</text>`}
+  h+=st.v.map((v,i)=>`<circle cx="${X(v)}" cy="${70-(st.v.slice(0,i).filter(q=>q===v).length%4)*7}" r="${i===st.v.length-1?9:7}" fill="${i===st.v.length-1?'#fff':'var(--acc)'}" stroke="var(--g)" stroke-width="2"/>`).join('');s.innerHTML=h}
+const go=ui(st,()=>{
+  const r=wf(st.v),l=r.l;axis();$('xv').textContent=st.x;$('n').textContent=r.n;$('m').textContent=r.n?f1(r.m):'—';$('M').textContent=f1(r.M);$('v').textContent=r.n?f1(r.M/r.n):'—';
+  $('msg').textContent=!r.n?'Пусто. Добавь первое измерение.':r.n===1?'Одна точка: она и есть среднее, разброса нет.':`Пришло ${l.x}. До старого среднего ${f1(l.b)}, до нового ${f1(l.a)}. Произведение ${f1(l.b*l.a)} прибавили к M2: было ${f1(l.oM)}, стало ${f1(r.M)}. Из них ${f1(l.a*l.a)} — вклад самой точки, ${f1(l.b*l.a-l.a*l.a)} — поправка за сдвиг среднего для ${r.n-1} старых.`;
+  const O=st.o?10**st.o:0,d=[10,20,30].map(x=>x+O),nv=naive(d),w=wf(d);$('ov').textContent=st.o?'10^'+st.o:'0';$('tr').textContent='66,67';$('na').textContent=Math.abs(nv)>1e6?nv.toExponential(1).replace('.',','):num(nv,2);const ok=Math.abs(nv-66.6667)<.5;$('na').className=ok?'pos':'neg';$('we').textContent=num(w.M/3,2);$('we').className='pos';
+  $('om').textContent=ok?'Пока обе формулы согласны.':nv<0?'Дисперсия отрицательная. Такого не бывает, это чистая ошибка округления.':nv===0?'Короткая формула уверена, что разброса нет вообще.':'Короткая формула вернула правдоподобное или огромное, но неверное число. Предупреждения не будет.';
+  const na=100,nb=300,Ma=na*25,Mb=nb*25,dl=st.b-st.a,add=dl*dl*na*nb/400,T=Ma+Mb+add;$('av').textContent=st.a+' мс';$('bv').textContent=st.b+' мс';
+  $('mg').innerHTML=bar('Откуда общий M2',num(T),[[Ma/T*100,'dim'],[Mb/T*100,''],[add/T*100,'hot']])+'<p class="key"><span><i class="dim"></i>внутри A</span><span><i></i>внутри B</span><span><i class="hot"></i>разница между узлами</span></p>';
+  $('ms').textContent=num(Math.sqrt(T/400),1)+' мс';$('mn').textContent=num((na*st.a+nb*st.b)/400,1)+' мс';
+  $('mm').textContent=dl?`Каждый узел внутри ровный, но вместе разброс больше: ${num(add/T*100)}% его создаёт разница средних.`:'Средние равны, поэтому объединение ничего не добавило: разброс остался 5 мс.';
+});
+$('ad').addEventListener('click',()=>{if(st.v.length<40)st.v.push(st.x);go()});$('rs').addEventListener('click',()=>{st.v=[];go()});
+const ro=new ResizeObserver(axis);ro.observe($('ax'));
+}</script></body></html>

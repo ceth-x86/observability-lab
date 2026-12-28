@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Среднее, медиана и перцентили</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как описать задержки одним числом и что каждое число скрывает. Читатель меняет долю и длительность медленных запросов среди сотни и следит за средним, медианой, p95, p99 и стандартным отклонением, а затем проверяет, насколько прыгает p99 на малой выборке. Сливовая шапка с сеткой запросов. Квантиль, дисперсия.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#5a1846;--lime:#ffd3ea;--cor:#ff8f4a;--hot2:#ffc09a;--hm:#e6bdd6;--hl:#9c5f88;--hs:#471237;--bg:light-dark(#fff,#170a13);--ink:light-dark(#240c1b,#f7eaf2);--mut:light-dark(#66505d,#c3a9b8);--soft:light-dark(#fbeef6,#2a1322);--line:light-dark(#d9bfcf,#5a3a4d);--acc:light-dark(#8a1f68,#ffb0d8);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a1f68,#ffb0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.dots{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:4px;margin:14px 0}@media(max-width:600px){.dots{grid-template-columns:repeat(20,minmax(0,1fr))}}.dots i{aspect-ratio:1;border-radius:3px;background:var(--acc)}.dots .s{background:var(--cor)}.dots .m{outline:3px solid #fff;outline-offset:1px}
+</style></head><body>
+<header><div class="in">
+<h1>Среднее 60 мс, но ни один запрос столько не длился</h1>
+<p>Перед тобой сто запросов, отсортированных от быстрых к медленным. Меняй, сколько среди них медленных и насколько они медленные. Следи, какие числа это замечают, а какие нет.</p>
+<div class="btn" data-k="p"><button data-v="same">все одинаковые</button><button data-v="two">каждый десятый медленный</button><button data-v="one">один очень медленный</button></div>
+<div class="dots" id="dt"></div>
+<p class="key"><span><i></i>быстрые, <span id="fl"></span></span><span><i class="hot"></i>медленные</span><span>в белых рамках: p50, p95 и p99</span></p>
+<div class="two" style="margin-top:14px"><div>
+<label class="ctl"><b>Медленных: <span id="nv"></span></b><input type="range" min="0" max="60" data-r="n"></label>
+<label class="ctl"><b>Медленный длится: <span id="sv"></span></b><input type="range" min="10" max="5000" step="10" data-r="s"></label>
+</div><div class="figs" style="align-self:start;margin-top:0"><div><b id="me"></b><span>среднее</span></div><div><b id="p50"></b><span>медиана, p50</span></div><div><b id="p95"></b><span>p95</span></div><div><b id="p99"></b><span>p99</span></div><div><b id="sd"></b><span>стандартное отклонение</span></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>На какой вопрос отвечает каждое число</h2>
+<dl>
+<dt>Среднее</dt><dd>Сколько всего времени потрачено, если разделить поровну. Хорошо для расчёта мощности: среднее, умноженное на поток, даёт число занятых исполнителей. Плохо для пользователей: никто не живёт в среднем запросе.</dd>
+<dt>Медиана</dt><dd>Половина запросов быстрее, половина медленнее. Показывает типичный случай и полностью глуха к тому, что происходит с остальными. Пока медленных меньше половины, она не двигается.</dd>
+<dt>p95, p99</dt><dd>Граница, быстрее которой уложились 95% или 99% запросов. Описывает хвост, но говорит только, где он начинается. Что за границей, 600 мс или минута, по ней не узнать.</dd>
+<dt>Максимум</dt><dd>Худший случай. Полезен для поиска конкретного запроса, но прыгает от одного выброса.</dd>
+</dl>
+<p>Отсюда привычка смотреть сразу на несколько чисел. Среднее намного выше медианы — признак длинного хвоста: немногие медленные перетянули сумму.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Разброс: почему отклонения возводят в квадрат</h2>
+<p>Хочется измерить, насколько запросы отличаются друг от друга. Можно взять отклонение каждого от среднего и сложить, но сумма всегда выйдет нулевой: плюсы гасят минусы, так устроено среднее. Поэтому отклонения сперва возводят в квадрат. Средний квадрат отклонения называется <strong>дисперсией</strong>.</p>
+<p>Единицы у неё странные, квадратные миллисекунды. Корень возвращает обычные, и получается <strong>стандартное отклонение</strong>. Пример: 18 запросов по 10 мс и 2 по 510. Среднее 60, отклонения −50 и +450.</p>
+<pre><code>(18 · 50² + 2 · 450²) / 20 = (45 000 + 405 000) / 20 = 22 500 мс²
+√22 500 = 150 мс</code></pre>
+<p>Два запроса из двадцати дали 90% дисперсии. Квадрат усиливает большие отклонения, это и польза, и слабость.</p>
+<p>Правило «почти всё лежит в пределах среднего плюс-минус две сигмы» верно для симметричного колокола. Для задержек оно бессмысленно: здесь получилось бы от −240 до 360 мс. Отрицательных задержек не бывает, а настоящие 510 в интервал не попали.</p>
+<h3>Делить на N или на N − 1</h3>
+<p>Если перед тобой весь набор, дели на N. Если это выборка, по которой хочется оценить разброс всего потока, дели на N − 1. Среднее посчитано по тем же точкам и лежит к ним чуть ближе, чем настоящее, поэтому разброс выходит заниженным, и единица это исправляет. На тысячах запросов разницы нет.</p>
+</div></section>
+
+<section><div class="in">
+<h2>p99 на малой выборке — лотерея</h2>
+<p>Ниже один и тот же сервис с одним и тем же настоящим p99. Мы тридцать раз берём из него по N запросов и каждый раз считаем p99. Точка — один такой расчёт. Меняй N.</p>
+<div class="btn" data-k="N"><button data-v="20">20 запросов</button><button data-v="100">100</button><button data-v="1000">1000</button><button data-v="10000">10 000</button></div>
+<svg data-c id="sm" height="220" role="img" aria-label="Тридцать оценок p99 при выбранном размере выборки" style="margin-top:14px"></svg>
+<p class="msg" id="pm" aria-live="polite"></p>
+<p>Причина простая: p99 держится на самом медленном проценте. В тысяче запросов это десять штук, в двадцати — ни одной. При двадцати p99 по определению равен максимуму. Поэтому алерт на p99 за минуту у сервиса с одним запросом в секунду шумит без всякой поломки. Нужно длиннее окно или другой показатель, например <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/user-centered-sli.html">доля запросов быстрее порога</a>.</p>
+<h3>Разные программы дают разный p99</h3>
+<p>Для 20 чисел «95-й процент» — это 19-е по порядку или что-то между 19-м и 20-м? Одни алгоритмы берут существующее значение, другие интерполируют между соседями. На странице взят первый способ. Расхождение велико на малых выборках и исчезает на больших. Но если две панели показывают разный p99 по одним данным, начни проверку отсюда.</p>
+<p>И главное ограничение: перцентили разных подов нельзя усреднять и складывать. Почему, разобрано в уроке про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/metric-types.html">типы метрик</a>.</p>
+<p class="sm">Источники: <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm">NIST, Measures of Location</a>, <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda356.htm">NIST, Measures of Scale</a>. Запросы в шапке и сервис в опыте придуманы. Задержки в опыте распределены логнормально, генератор случайных чисел запускается с одного и того же начала.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>После релиза среднее выросло с 40 до 75 мс, медиана осталась 30 мс, p95 — 90 мс, p99 — тоже почти прежний. Что могло случиться и какое число посмотреть следующим?</p>
+<details><summary>Показать ответ</summary><p>Медленными стали меньше процента запросов, зато очень медленными. Чтобы сдвинуть среднее на 35 мс силами, скажем, 0,5% запросов, каждый из них должен прибавить около 7 секунд: 35 / 0,005. Похоже на таймаут или повтор. Смотреть нужно p99,9, максимум или количество запросов в верхних бакетах гистограммы, а затем трассы этих запросов. Панель из p50, p95 и p99 эту поломку не покажет.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const PR={same:[0,60,60],two:[10,510,10],one:[1,5000,10]};
+const st={p:'two',last:'two',n:10,s:510,f:10,N:100};
+self.stats=(n,s,f)=>{const a=Array(100-n).fill(f).concat(Array(n).fill(s)).sort((x,y)=>x-y),m=a.reduce((x,y)=>x+y)/100,q=p=>a[Math.ceil(p*100-1e-9)-1];return{a,m,q50:q(.5),q95:q(.95),q99:q(.99),sd:Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/100)}};
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const est={};self.p99s=N=>est[N]??=(()=>{const r=rnd(7);return Array.from({length:30},()=>{const a=new Float64Array(N);for(let i=0;i<N;i++)a[i]=30*Math.exp(.9*Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185*r()));a.sort();return a[Math.ceil(.99*N-1e-9)-1]})})();
+const TRUE=30*Math.exp(.9*2.3263);
+const go=ui(st,()=>{
+  if(st.p!==st.last&&PR[st.p]){[st.n,st.s,st.f]=PR[st.p];st.last=st.p;go();return}
+  const q=stats(st.n,st.s,st.f),ms=v=>num(v)+' мс';
+  $('dt').innerHTML=q.a.map((v,i)=>`<i class="${v===st.s&&i>=100-st.n?'s':''} ${[49,94,98].includes(i)?'m':''}"></i>`).join('');
+  $('fl').textContent=st.f+' мс';$('nv').textContent=st.n+' из 100';$('sv').textContent=ms(st.s);
+  $('me').textContent=ms(q.m);$('p50').textContent=ms(q.q50);$('p95').textContent=ms(q.q95);$('p99').textContent=ms(q.q99);$('sd').textContent=ms(q.sd);
+  $('msg').textContent=!st.n||st.s===st.f?'Все запросы одинаковы: среднее, медиана и перцентили совпали, разброс нулевой. Сравни со следующим набором, где среднее такое же.':st.n===1?`Один медленный запрос поднял среднее до ${ms(q.m)}. p99 его не видит: он сотый из ста, а граница проходит по девяносто девятому.`:st.n<=5?'p99 уже попал в медленные, а p95 ещё нет. Хвост тоньше пяти процентов.':st.n<=50?'p95 и p99 показывают медленные запросы, медиана всё ещё спокойна.':'Медленных больше половины, и наконец сдвинулась медиана.';
+  const e=p99s(st.N),lo=Math.min(...e),hi=Math.max(...e),top=700;
+  chart('sm',{x:[0,31],y:[0,top],xt:[1,10,20,30],yt:[0,200,400,600],yf:v=>v+' мс',L:62,lines:[{p:[[0,TRUE],[31,TRUE]],d:1,w:2,c:'var(--cor)'}],dots:e.map((v,i)=>[i+1,Math.min(v,top),'var(--acc)',5])});
+  $('pm').textContent=`Настоящий p99 — ${num(TRUE)} мс, пунктир. Оценки гуляют от ${num(lo)} до ${num(hi)} мс, в ${num(hi/lo,1)} раза.`;
+});
+document.querySelectorAll('[data-r]').forEach(e=>e.addEventListener('input',()=>{if(st.p==='same'&&st.f===60)st.f=10;st.p=st.last='own';go()}));
+}</script></body></html>

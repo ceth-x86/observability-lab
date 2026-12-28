@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Запись и чтение в LSM</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как LSM-дерево превращает случайные записи в последовательные. Читатель пишет ключи, видит сброс MemTable в новый SSTable, а затем ищет ключ и считает, сколько файлов пришлось открыть с фильтром Блума и без него. Кирпичная шапка. SSTable, sparse index, merge iterator, snapshot.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#8a2c17;--lime:#ffe0cf;--cor:#ffbf2e;--hot2:#ffd98a;--hm:#f3c5b4;--hl:#c4755f;--hs:#6f210f;--bg:light-dark(#fff,#180c08);--ink:light-dark(#26100a,#f9ede8);--mut:light-dark(#67524a,#c9aea4);--soft:light-dark(#fdf1eb,#2b1610);--line:light-dark(#dcc2b7,#5e4035);--acc:light-dark(#8a2c17,#ffb79c);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a2c17,#ffb79c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.run{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr);gap:4px 14px;align-items:center;margin:7px 0;font-size:15px}.run>div{display:flex;flex-wrap:wrap;gap:4px;border:1.5px solid var(--line);border-radius:6px;padding:5px;min-height:46px}.run.hit>div{border-color:var(--cor);box-shadow:0 0 0 1px var(--cor)}.run.sk{opacity:.5}.run i{font-style:normal;font-weight:700;min-width:46px;text-align:center;line-height:32px;border-radius:4px;background:var(--acc);color:var(--g)}.run i small{font-weight:400;font-size:13px;margin-left:3px}.run i.f{background:var(--cor);color:#1b0d05}.run span em{display:block;font-style:normal;font-size:13px;color:var(--mut)}
+@media(max-width:600px){.run{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><div class="in">
+<h1>Ни одной правки на месте: только новые файлы</h1>
+<p>Записывай ключи. Они копятся в памяти, а на четвёртом сбрасываются отсортированным файлом, который больше никогда не изменится. Затем двигай ползунок и ищи ключ: видно, в скольких файлах пришлось смотреть.</p>
+<div class="btn"><button id="nx" class="p">Записать ключ</button><button id="up">Перезаписать искомый ключ</button><button id="rs">Сначала</button></div>
+<label class="ctl" style="margin-top:14px"><b>Ищем ключ: <span id="qv"></span></b><input type="range" min="1" max="30" data-r="q"></label>
+<div class="btn" data-k="b"><button data-v="1">фильтр Блума включён</button><button data-v="0">без фильтра</button></div>
+<div id="rn" style="margin-top:14px"></div>
+<div class="figs"><div><b id="an"></b><span>результат поиска</span></div><div><b id="rd"></b><span>файлов прочитано с диска</span></div><div><b id="sk"></b><span>файлов отброшено без чтения</span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Путь записи</h2>
+<p><a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/btree-pages-splits.html">B+ дерево</a> ищет для ключа его место на диске. LSM спрашивает: зачем искать, если можно записать куда удобно, а разобраться потом?</p>
+<ol>
+<li>Запись дописывают в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/wal-framing-torn-writes.html">журнал</a>, чтобы она пережила сбой.</li>
+<li>Её же кладут в <strong>MemTable</strong>, структуру в памяти, где ключи всегда упорядочены. Обычно это список с пропусками.</li>
+<li>MemTable заполнилась, её замораживают, а новые записи идут в свежую. Поэтому писатели не ждут диска.</li>
+<li>Замороженную пишут на диск одним проходом. Получается <strong>SSTable</strong>: файл с отсортированными ключами. Кусок журнала для него больше не нужен.</li>
+</ol>
+<p>Миллион случайных вставок превратился в одну последовательную запись. Каждый байт пока записан дважды: в журнал и в файл. Дальше добавится <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-compaction-amplification.html">компактификация</a>, это отдельный счёт.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Путь чтения: от нового к старому</h2>
+<p>Обновление не находит старую версию, оно просто пишет новую. Поэтому один ключ может лежать сразу в нескольких файлах, и верна самая свежая версия. Поиск начинают с памяти, затем идут от нового файла к старому и останавливаются на первом совпадении.</p>
+<p>Самый дорогой случай — ключ, которого нет. Чтобы это узнать, нужно проверить все файлы. Поставь в шапке такой ключ и выключи фильтр.</p>
+<h3>Три способа не читать файл</h3>
+<dl>
+<dt>Границы</dt><dd>У каждого файла известны первый и последний ключ. Не попал в диапазон — пропускаем. Но если ключи случайны, каждый файл охватывает почти всё, и границы не помогают.</dd>
+<dt>Фильтр Блума</dt><dd>Маленькая карта битов, которая отвечает «точно нет» или «возможно, есть». Около 10 бит на ключ отсеивают 99% напрасных чтений. Как это выходит, в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/bloom-filter.html">отдельном уроке</a>.</dd>
+<dt>Меньше файлов</dt><dd>Их сливают в фоне. Это и есть компактификация.</dd>
+</dl>
+<p>Для диапазона фильтр бесполезен: он отвечает про один конкретный ключ. Запрос «все ключи от 10 до 20» открывает каждый подходящий файл и сливает их на лету: на каждом шаге берёт наименьший ключ из всех, а при совпадении — самую свежую версию.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что внутри SSTable</h2>
+<p>Файл отсортирован, поэтому не нужно помнить место каждого ключа. Выбери ключ и пройди путь внутри одного файла.</p>
+<label class="ctl"><b>Ключ: <span id="kv"></span></b><input type="range" min="0" max="319" data-r="k"></label>
+<div class="bars" id="ix"></div>
+<div class="figs"><div><b id="ps"></b><span>сравнений в индексе в памяти</span></div><div><b>1</b><span>блок читается с диска</span></div><div><b id="im"></b><span>ключей пришлось бы держать в плотном индексе</span></div></div>
+<p>Данные разбиты на блоки, каждый сжат отдельно. <strong>Разреженный индекс</strong> хранит только первый ключ каждого блока. По нему находят единственный блок, где ключ может быть, читают его, распаковывают и ищут внутри. Блок в 4–64 KiB — компромисс: крупный лучше сжимается, мелкий дешевле распаковать ради одного ключа.</p>
+<p>В конце файла лежат фильтр, индекс и <strong>footer</strong> с их адресами. Footer в конце потому, что пока файл пишется, адреса ещё неизвестны, а возвращаться и править начало не хочется.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что даёт неизменяемость</h2>
+<ul>
+<li><strong>Чтение без блокировок.</strong> Файл не может измениться под читателем. Старый удаляют, когда его отпустит последний запрос.</li>
+<li><strong>Плотное сжатие.</strong> Не нужно оставлять запас под будущие вставки, как в листе B+ дерева.</li>
+<li><strong>Дешёвые снимки.</strong> Достаточно зафиксировать список файлов. VictoriaMetrics делает снимок жёсткими ссылками: он появляется почти мгновенно и почти ничего не занимает, пока исходные файлы не слились в новые.</li>
+<li><strong>Простое кеширование.</strong> Прочитанный блок никогда не устареет.</li>
+</ul>
+<h3>Где это в базах метрик</h3>
+<p>VictoriaMetrics хранит части (parts), отсортированные по ряду и времени, и сливает их в фоне. ClickHouse в MergeTree делает то же. Блоки Prometheus устроены похоже: свежее в памяти, затем неизменяемый блок на два часа, затем слияние в более крупные. Детали разные, идея общая.</p>
+<p class="sm">Источники: P. O'Neil et al., The Log-Structured Merge-Tree, 1996; <a href="https://github.com/facebook/rocksdb/wiki/RocksDB-Overview">RocksDB, Overview</a>, <a href="https://github.com/facebook/rocksdb/wiki/Rocksdb-BlockBasedTable-Format">RocksDB, BlockBasedTable Format</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#storage">VictoriaMetrics, Storage</a>. На странице фильтр никогда не ошибается, настоящий изредка пропускает лишний файл. В примере с индексом 320 ключей по 20 в блоке.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>После пика записи задержка чтения <em>существующих</em> ключей почти не выросла, а чтение <em>несуществующих</em> замедлилось в десять раз. Фильтры Блума включены. Что проверить?</p>
+<details><summary>Показать ответ</summary><p>Чтение существующего свежего ключа останавливается на первом совпадении, обычно в памяти или в новом файле, поэтому количество файлов на него мало влияет. Несуществующий проверяет все. Сначала смотрят, сколько накопилось файлов на верхнем уровне: после пика компактификация могла отстать. Затем — помещаются ли фильтры в память. Если файлов стало много и фильтры вытесняются из кеша, за каждым приходится идти на диск, и смысл фильтра пропадает.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const SEQ=[12,3,27,8,19,3,24,14,6,12,29,17,21,2,8,25,10,19,5,30,14,23,1,27],st={w:SEQ.slice(0,14).map((k,i)=>[k,i+1]),q:8,b:'1',k:137};
+self.runs=w=>{const f=[];let i=0;for(;i+4<=w.length;i+=4)f.push(comp(w.slice(i,i+4)));return{f,m:comp(w.slice(i))}};
+const comp=a=>[...new Map(a)].sort((x,y)=>x[0]-y[0]);
+self.find=(w,q,b)=>{const r=runs(w),o=[];let v=null;const get=t=>t.find(e=>e[0]===q);const m=get(r.m);if(m)v=m[1];for(let i=r.f.length-1;i>=0;i--){const t=r.f[i];if(v!==null)o[i]='no';else if(q<t[0][0]||q>t.at(-1)[0])o[i]='rng';else if(b&&!get(t))o[i]='bl';else{o[i]='rd';if(get(t))v=get(t)[1]}}return{r,o,v,mem:!!m}};
+const go=ui(st,()=>{
+  const s=find(st.w,st.q,st.b==='1'),L={no:'не понадобился',rng:'вне границ, пропущен',bl:'фильтр: точно нет',rd:'прочитан'};$('qv').textContent=st.q;let done=false;
+  const row=(n,sub,t,c)=>`<div class="run ${c==='rd'||c==='mem'?'hit':'sk'}"><span><b>${n}</b><em>${sub}</em></span><div>${t.map(e=>`<i class="${e[0]===st.q&&(c==='rd'||c==='mem')?'f':''}">${e[0]}<small>v${e[1]}</small></i>`).join('')}</div></div>`;
+  $('rn').innerHTML=row('MemTable','в памяти',s.r.m,'mem')+s.r.f.map((t,i)=>row('SSTable '+(i+1),L[s.o[i]],t,s.o[i])).reverse().join('');
+  const rd=s.o.filter(x=>x==='rd').length,sk=s.o.filter(x=>x==='bl'||x==='rng').length;$('an').textContent=s.v===null?'нет':'v'+s.v;$('rd').textContent=rd;$('rd').className=rd>1?'neg':'pos';$('sk').textContent=sk;$('nx').disabled=$('up').disabled=st.w.length>=24;
+  const vs=st.w.filter(e=>e[0]===st.q).length;
+  $('msg').textContent=s.v===null?(rd?`Ключа нет, и чтобы это узнать, пришлось открыть файлов: ${rd}.`:'Ключа нет, и это выяснилось без единого чтения.'):vs>1?`Записан ${vs} раза, самая свежая версия v${s.v}. Старые ещё могут лежать на диске и занимать место, но до них поиск не доходит.`:s.mem?'Нашёлся в памяти, диск не понадобился.':'Нашёлся в файле. Файлы старше проверять не нужно.';
+  const B=16,bl=Math.floor(st.k/20),key=n=>'job-'+String(n).padStart(3,'0');$('kv').textContent=key(st.k);let lo=0,hi=B,c=0;while(lo<hi){const m=(lo+hi)>>1;c++;if(m*20<=st.k)lo=m+1;else hi=m}
+  $('ps').textContent=c;$('im').textContent=320;$('ix').innerHTML=bar('Блоки файла',`индекс хранит 16 ключей: ${key(0)}, ${key(20)}, ${key(40)}…`,Array.from({length:B},(_,i)=>[100/B-.4,i===bl?'hot':'dim'])).replaceAll('style="width','style="margin-right:.4%;width')+`<p style="margin:0">Подходит блок ${bl+1}: в нём ключи от <code>${key(bl*20)}</code> до <code>${key(bl*20+19)}</code>. Остальные 15 даже не читаются.</p>`;
+});
+$('nx').addEventListener('click',()=>{const i=st.w.length;st.w.push([SEQ[i],i+1]);go()});$('up').addEventListener('click',()=>{st.w.push([st.q,st.w.length+1]);go()});$('rs').addEventListener('click',()=>{st.w=[];go()});
+}</script></body></html>

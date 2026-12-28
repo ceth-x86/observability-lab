@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Списки, битовые карты, sparse index</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, как хранить множество номеров рядов: список, разности или битовая карта. Читатель меняет плотность и видит размер каждого варианта и выбор Roaring, затем задаёт диапазон запроса и смотрит, какие гранулы прочтёт разреженный индекс. Бирюзовая шапка. Roaring Bitmap, varint, ClickHouse, granule.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#005566;--lime:#c9f4ef;--cor:#ff8f5e;--hot2:#ffc3a6;--hm:#b5dbe0;--hl:#4d8f9b;--hs:#004150;--bg:light-dark(#fff,#06171b);--ink:light-dark(#08201f,#e8f4f4);--mut:light-dark(#48605f,#a3bcc0);--soft:light-dark(#e9f6f6,#0c272d);--line:light-dark(#b3cdd1,#33545b);--acc:light-dark(#00647a,#8fdfe0);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#00647a,#8fdfe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.m256{display:grid;grid-template-columns:repeat(64,minmax(0,1fr));gap:1px;margin:14px 0}.m256 i{aspect-ratio:1;border-radius:1px;background:var(--soft)}.m256 .o{background:var(--acc)}@media(max-width:600px){.m256{grid-template-columns:repeat(32,minmax(0,1fr))}}
+.gr{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;margin:12px 0}.gr i{height:44px;border-radius:3px;background:var(--line)}.gr .r{background:var(--cor)}.gr .m{background:var(--acc)}
+</style></head><body>
+<header><div class="in">
+<h1>Одно и то же множество: 200 байт или 8 килобайт</h1>
+<p>Нужно запомнить, какие из 65 536 рядов имеют метку. Двигай долю подходящих рядов и смотри, какой способ хранения выигрывает. Точка перелома находится не там, где кажется.</p>
+<label class="ctl"><b>Подходит рядов: <span id="nv"></span></b><input type="range" min="0" max="48" data-r="d"></label>
+<div class="btn" data-k="h"><button data-v="r">разбросаны случайно</button><button data-v="c">идут подряд кусками</button></div>
+<div class="m256" id="mp"></div>
+<p class="sm">Показан участок из 256 рядов.</p>
+<div class="bars" id="sz"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Четыре способа записать множество</h2>
+<dl>
+<dt>Список чисел</dt><dd>Каждый номер занимает два байта внутри блока на 65 536 или четыре, если хранить целиком. Размер растёт вместе с количеством. Перейти к нужному номеру можно двоичным поиском.</dd>
+<dt>Разности</dt><dd>Номера идут по возрастанию, поэтому хранят не сам номер, а расстояние от предыдущего. Маленькие расстояния помещаются в один байт. Но чтобы узнать сотый номер, надо сложить предыдущие 99. Поэтому список делят на блоки и у каждого запоминают начало. Подробнее о записи чисел в уроке про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/integer-timestamp-encoding.html">разности и varint</a>.</dd>
+<dt>Битовая карта</dt><dd>Бит на каждый возможный ряд: 1 — подходит. Всегда 8 KiB на 65 536 рядов, сколько бы ни было единиц.</dd>
+<dt>Серии</dt><dd>«С 1000-го подряд 300 штук». Пара чисел на серию, сколько бы в ней ни было рядов.</dd>
+</dl>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему карта быстрая, даже когда не меньше</h2>
+<p>Чтобы пересечь два списка, нужно идти по обоим и сравнивать. На каждом шаге процессор угадывает, кто больше, и на случайных данных ошибается в половине случаев.</p>
+<p>Для карт пересечение — одна команда «и» на 64 ряда сразу, а с широкими регистрами на 256 или 512. Угадывать нечего: 65 536 рядов обрабатываются примерно за тысячу одинаковых операций. Количество подходящих считает отдельная команда процессора.</p>
+<p>Зато на редких множествах карта расточительна: три ряда из 65 536 заставят пройти все 8 KiB.</p>
+<h3>Roaring: решать для каждого куска отдельно</h3>
+<p>Метка часто плотная в одном месте и пустая в другом: ряды одного сервиса создали разом, и номера у них соседние. <strong>Roaring Bitmap</strong> делит номера на куски по 65 536 и для каждого выбирает своё представление. Меньше 4096 элементов — массив по два байта, больше — карта. Если хорошо получаются серии, то серии.</p>
+<p>Число 4096 не подобрано, а вычислено: 4096 · 2 байта = 8192 байта, ровно размер карты. До этой границы массив меньше, после — карта. Это 6,25% заполнения. Проверь ползунком.</p>
+<p>При пересечении разных видов берут подходящий алгоритм. Массив с картой — просто проверка нужных битов, по одному на элемент массива.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Разреженный индекс: зачем помнить каждую строку</h2>
+<p>Инвертированный индекс отвечает на вопрос «где строки с такой меткой», когда они разбросаны. Но если таблица <em>физически отсортирована</em> по ключу, нужные строки и так лежат рядом. Достаточно знать, где начинается участок.</p>
+<p>Строки делят на <strong>гранулы</strong>, в ClickHouse это 8192 строки. В индексе одна запись на гранулу: ключ её первой строки. Ниже таблица логов на 20 гранул, отсортированная по времени. Выбери отрезок.</p>
+<div class="two"><label class="ctl"><b>Начало: <span id="av"></span></b><input type="range" min="0" max="115" data-r="a"></label>
+<label class="ctl"><b>Длина: <span id="lv"></span></b><input type="range" min="1" max="60" data-r="l"></label></div>
+<div class="gr" id="gr"></div>
+<p class="key"><span><i></i>читаются целиком нужные</span><span><i class="hot"></i>читаются, но нужна только часть</span><span><i class="dim"></i>пропущены</span></p>
+<div class="figs"><div><b id="rr"></b><span>строк прочитано</span></div><div><b id="rn"></b><span>из них нужных</span></div><div><b id="ie"></b><span>записей в индексе вместо 163 840</span></div></div>
+<p class="msg" id="gm" aria-live="polite"></p>
+<p>Лишние строки по краям — плата за маленький индекс. На длинном отрезке она незаметна, а при поиске одной строки читаются тысячи ненужных. Поэтому такой индекс хорош для анализа и плох для «дай запись по номеру».</p>
+<h3>И только по порядку сортировки</h3>
+<p>Таблица отсортирована по времени, а ты спрашиваешь <code>user_id = 42</code>. Подходящие строки могут быть в каждой грануле, и индекс не отбросит ни одной. То же с составным ключом: порядок <code>(service, time)</code> хорош для запросов по сервису, а запрос только по времени затронет кусок каждого сервиса. Поэтому порядок сортировки выбирают под главные запросы, это важнейшее решение в схеме.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как выбрать</h2>
+<ul>
+<li>Данные отсортированы по тому, что ищут, и читают большими кусками — разреженный индекс.</li>
+<li>Ищут по произвольному сочетанию меток — <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/inverted-index-postings.html">инвертированный индекс</a>.</li>
+<li>Внутри инвертированного: редкие значения — списки, частые — карты, а смесь отдают Roaring.</li>
+<li>Нужно только узнать, есть ли ключ в файле, — <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/bloom-filter.html">фильтр Блума</a>.</li>
+</ul>
+<p>В одной базе они живут вместе. VictoriaMetrics по меткам находит внутренние номера рядов через инвертированный индекс, а сами точки хранит отсортированными по ряду и времени и ищет их разреженным индексом блоков.</p>
+<p class="sm">Источники: D. Lemire et al., <a href="https://arxiv.org/abs/1603.06549">Consistently faster and smaller compressed bitmaps with Roaring</a>, 2016, <a href="https://clickhouse.com/docs/primary-indexes">ClickHouse, Primary Indexes</a>, <a href="https://docs.victoriametrics.com/victoriametrics/#storage">VictoriaMetrics, Storage</a>. Размеры в шапке посчитаны по сгенерированным множествам: разности записаны в varint, серия занимает 4 байта, служебные заголовки не учтены.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Метка <code>env</code> имеет два значения: prod у 95% рядов и dev у 5%. Номера рядов случайны. В каком виде Roaring сохранит каждый список? И как дешевле вычислить <code>env != "dev"</code>?</p>
+<details><summary>Показать ответ</summary><p>На кусок из 65 536 рядов приходится около 3277 рядов dev. Это меньше 4096, значит, массив примерно на 6,5 KB. У prod около 62 тысяч, это карта на 8 KiB. Для <code>env != "dev"</code> не нужно искать все остальные значения: берут уже отобранных кандидатов и вычитают из них список dev, проверяя каждого. Если кандидатов мало, работа тоже мала.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={d:20,h:'r',a:33,l:26},U=65536;
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const vl=x=>x<128?1:x<16384?2:3;
+self.make=(p,h)=>{const r=rnd(4),b=new Uint8Array(U);if(h==='r'){for(let i=0;i<U;i++)b[i]=r()<p}else{const L=200;let on=r()<p,i=0;const g=x=>Math.max(1,Math.round(-Math.log(1-r())*x));while(i<U){const n=on?g(L):g(p>=.999?.001:L*(1-p)/p);if(on)b.fill(1,i,Math.min(U,i+n));i+=n;on=!on}}
+  let n=0,v=0,q=-1,s=0;for(let i=0;i<U;i++)if(b[i]){n++;v+=vl(i-q);if(!i||!b[i-1])s++;q=i}return{b,n,list:n*2,delta:v,map:8192,runs:s*4}};
+const kb=x=>x<1024?num(x)+' Б':num(x/1024,1)+' KiB';
+const go=ui(st,()=>{
+  const p=Math.min(.98,10**(-4+st.d/12)),m=make(p,st.h),pc=m.n/U*100;$('nv').textContent=`${num(m.n)}, это ${num(pc,pc<1?2:1)}%`;
+  let w=0;if(m.b.subarray(0,256).every(x=>!x)&&m.n){w=Math.max(0,Math.min(U-256,m.b.indexOf(1)-60))}
+  $('mp').innerHTML=[...m.b.subarray(w,w+256)].map(x=>`<i class="${x?'o':''}"></i>`).join('');
+  const V=[['Список, 2 байта на номер',m.list],['Разности, varint',m.delta],['Битовая карта',m.map],['Серии',m.runs]],mx=Math.max(16384,1),best=Math.min(...V.map(x=>x[1]));
+  $('sz').innerHTML=V.map(([n,b])=>bar(n,kb(b),[[Math.min(100,b/mx*100),b===best?'hot':b>mx?'dim':'']])).join('');
+  const R=m.runs<Math.min(m.list,8192)?'серии':m.n<=4096?'массив':'битовую карту';
+  $('msg').textContent=`Для такого куска Roaring возьмёт ${R}. `+(m.n<=4096&&m.delta<m.list?'Разности ещё меньше, но по ним нельзя быстро прыгать.':m.n>4096&&st.h==='r'?'Количество больше не влияет на размер карты.':st.h==='c'?'Номера идут подряд, и достаточно запомнить начала и длины.':'');
+  const per=6,a=st.a,e=Math.min(120,a+st.l),t=x=>String(Math.floor(x/60)+10).padStart(2,'0')+':'+String(x%60).padStart(2,'0');let c=0;
+  $('gr').innerHTML=Array.from({length:20},(_,i)=>{const s=i*per,f=s+per,ov=Math.max(0,Math.min(e,f)-Math.max(a,s));if(ov)c++;return `<i class="${!ov?'':ov===per?'m':'r'}" title="с ${t(s)}"></i>`}).join('');
+  const need=Math.round((e-a)/120*163840),rd=c*8192;$('av').textContent=t(a);$('lv').textContent=(e-a)+' мин';$('rr').textContent=num(rd);$('rn').textContent=num(need/rd*100)+'%';$('ie').textContent=20;
+  $('gm').textContent=`Нужны строки с ${t(a)} до ${t(e)}. Двоичный поиск по двадцати ключам нашёл гранулы ${Math.floor(a/per)+1}–${Math.floor(a/per)+c}, остальные даже не распакованы.`;
+});
+}</script></body></html>

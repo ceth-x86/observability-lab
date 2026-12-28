@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Page cache и fsync</title>
+<meta name="claude:search" content="Интерактивный урок на русском о том, где на самом деле лежат данные после write(). Читатель пишет записи, вызывает fsync, убивает процесс или выключает питание и видит, что уцелело, а затем двигает смещение и размер записи по блокам 4 KiB. Синяя шапка со слоями памяти и диска. Buffered I/O, dirty pages, fdatasync, read-modify-write.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#1240e0;--lime:#dfe7ff;--cor:#ff8a5c;--hot2:#ffc2a8;--hm:#c9d5ff;--hl:#7f98f5;--hs:#0d31b3;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1230,#eaeefb);--mut:light-dark(#4b5470,#a9b2cc);--soft:light-dark(#eef2ff,#141c36);--line:light-dark(#bcc6e2,#3b4566);--acc:light-dark(#1240e0,#a9bcff);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#1240e0,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.lay{display:grid;gap:10px}.lay>div{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:4px 14px;align-items:center}
+@media(max-width:600px){.lay>div{grid-template-columns:minmax(0,1fr)}}
+.lay p{margin:0;font-size:15px;line-height:1.3}.box{display:flex;flex-wrap:wrap;gap:5px;min-height:44px;padding:5px;border:1.5px solid var(--line);border-radius:6px}
+.box i{font-style:normal;font-weight:700;min-width:34px;line-height:32px;text-align:center;border-radius:4px;background:var(--acc);color:var(--g)}.box .d{background:var(--cor);color:#1b0d05}.box .x{background:none;border:1.5px dashed var(--bad);color:var(--bad);line-height:29px}
+.blk{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:12px 0}.blk div{position:relative;height:56px;border-radius:4px;background:var(--bg);border:1.5px solid var(--line);overflow:hidden}.blk i{position:absolute;inset-block:0;background:var(--acc)}.blk .part i{background:var(--cor)}.blk span{position:absolute;left:4px;bottom:2px;font-size:13px;color:var(--ink);background:var(--bg);padding:0 4px;border-radius:3px;line-height:1.3}
+</style></head><body>
+<header><div class="in">
+<h1>write() вернул успех, а на диске пусто</h1>
+<p>Программа записала строку в файл и ответила клиенту «сохранено». Правда ли это, зависит от того, что случится дальше. Сделай несколько записей, вызови <code>fsync</code> или подожди, а потом сломай что-нибудь и посмотри, что осталось.</p>
+<div class="btn"><button id="wr" class="p">write()</button><button id="fs">fsync()</button><button id="wt">подождать 30 с</button><button id="kl">kill -9 процессу</button><button id="pw">выключить питание</button><button id="rs">сначала</button></div>
+<div class="lay" style="margin-top:18px">
+<div><p><b>Программа</b><br>считает сохранённым</p><div class="box" id="l0"></div></div>
+<div><p><b>Page cache</b><br>память ядра</p><div class="box" id="l1"></div></div>
+<div><p><b>Диск</b><br>переживёт сбой питания</p><div class="box" id="l2"></div></div>
+</div>
+<p class="key"><span><i class="hot"></i>грязная страница: на диске её ещё нет</span><span><i></i>копия на диске есть</span></p>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Файл и диск — разные вещи</h2>
+<p>Программа видит файл: имя, смещение, поток байтов. Диск ничего этого не знает. Он умеет две операции: прочитать блок с таким-то номером и записать блок с таким-то номером. Между ними стоят три посредника.</p>
+<ol>
+<li><strong>VFS</strong> принимает вызов <code>write(fd, буфер, длина)</code> и находит, какой файловой системе принадлежит файл.</li>
+<li><strong>Файловая система</strong> (ext4, XFS) хранит соответствие: байты с 8192 по 12287 этого файла лежат в блоке 771 204. Она же ведёт размер, права и каталоги, то есть метаданные.</li>
+<li><strong>Блочный слой</strong> собирает запросы к устройству, склеивает соседние и отдаёт их драйверу.</li>
+</ol>
+<p>Обычная запись до второго посредника доходит, а до диска нет. Ядро копирует байты в <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/page-cache-working-set.html">page cache</a>, помечает страницы <strong>грязными</strong> и сразу возвращает успех. На диск их позже отнесёт фоновый поток. Такая запись называется буферизованной.</p>
+<h3>Почему так сделано</h3>
+<p>Копирование в память занимает микросекунды, а запись на диск — от десятков микросекунд до миллисекунд. К тому же если программа сто раз подряд допишет по 40 байт, на диск уйдёт одна страница, а не сто. Цена тоже понятна: между успехом <code>write()</code> и настоящей записью есть окно, в котором данные живут только в памяти.</p>
+<p>Важно, чья это память. Page cache принадлежит ядру, а не процессу. Поэтому <code>kill -9</code> грязным страницам не вредит, а потеря питания или паника ядра их уничтожает. Это два разных сбоя, и защищаются от них по-разному.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Запись мельче блока стоит дороже, чем кажется</h2>
+<p>Ядро и диск работают страницами, обычно по 4 KiB. Поставь начало записи и её длину и посмотри, какие блоки она задевает.</p>
+<div class="two"><label class="ctl"><b>Начало: <span id="ov"></span></b><input type="range" min="0" max="12" step="0.5" data-r="o"></label>
+<label class="ctl"><b>Длина: <span id="nv"></span></b><input type="range" min="0.5" max="12" step="0.5" data-r="n"></label></div>
+<div class="blk" id="blk"></div>
+<div class="figs"><div><b id="tb"></b><span>блоков затронуто</span></div><div><b id="pb"></b><span>из них задеты частично</span></div><div><b id="ra"></b><span>KiB на диске на 1 KiB данных</span></div></div>
+<p class="msg" id="bm" aria-live="polite"></p>
+<p>Частично задетый блок нельзя просто записать: остальные его байты тоже нужны. Их сначала читают, меняют в памяти нужный кусок и пишут блок целиком. Это <strong>read-modify-write</strong>. Если страница уже лежит в кеше, чтение бесплатно, а если нет, запись вдруг начинает ждать чтения с диска.</p>
+<p>Вторая неприятность: запись через границу блока для диска — это две операции. При сбое питания одна может успеть, а другая нет. Получится разорванная запись, и журналы умеют её распознавать, об этом урок про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/wal-framing-torn-writes.html">кадры WAL</a>.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что именно обещает fsync</h2>
+<p><code>fsync(fd)</code> отправляет грязные страницы файла на устройство, просит его сбросить собственный кеш и ждёт подтверждения. Только после возврата можно говорить «сохранено». Но у обещания есть границы.</p>
+<dl>
+<dt><code>fsync</code></dt><dd>Данные и все метаданные файла, включая время изменения.</dd>
+<dt><code>fdatasync</code></dt><dd>Данные и только те метаданные, без которых их не прочитать. Время изменения не сбрасывается, а новый размер файла — да. Поэтому журналы часто выделяют файл заранее: размер не меняется, и метаданные сбрасывать не нужно.</dd>
+<dt>Новый файл</dt><dd>Его имя записано в каталоге, а каталог — отдельный объект. Чтобы файл точно нашёлся после сбоя, <code>fsync</code> нужен и каталогу.</dd>
+<dt>Ошибка <code>EIO</code></dt><dd>Ядро сообщает о неудачной фоновой записи при следующем <code>fsync</code>. Повторять вызов бесполезно: страницы могут уже считаться чистыми, и второй <code>fsync</code> вернёт успех, хотя данных на диске нет. Надёжное решение — считать файл испорченным и восстанавливаться из журнала.</dd>
+</dl>
+<h3>Когда фоновая запись перестаёт быть фоновой</h3>
+<p>Ядро начинает относить страницы на диск, когда они пролежали около 30 секунд (<code>dirty_expire_centisecs</code>) или когда их накопилось больше 10% доступной памяти (<code>dirty_background_ratio</code>). Если программа пишет быстрее диска, количество растёт до второго порога, 20% (<code>dirty_ratio</code>). С этого момента ядро притормаживает того, кто пишет.</p>
+<p>Отсюда ловушка бенчмарков. Первые секунды тест показывает 2 GiB/с, потому что измеряет память. Потом скорость резко падает до 200 MiB/с, и это уже диск. Короткий тест до падения просто не доживает.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как увидеть это на живой системе</h2>
+<pre><code>grep -E 'Dirty|Writeback' /proc/meminfo    # сколько страниц ждёт записи
+strace -f -T -e trace=fsync,fdatasync -p PID  # длительность каждого вызова
+iostat -x 1                                # f/s и f_await: сбросы кеша устройства</code></pre>
+<p>Для сервиса, который отвечает клиенту после <code>fsync</code>, длительность этого вызова входит в каждую запись. Поэтому её измеряют гистограммой в самом приложении. У Prometheus такая метрика есть готовая: <code>prometheus_tsdb_wal_fsync_duration_seconds</code>.</p>
+<p>Диагностика часто выглядит парадоксально: <code>write()</code> занимает 20 мкс, диск загружен на 30%, а p99 записи 80 мс. Почти всегда это <code>fsync</code>, который попал в очередь за чужим большим сбросом. Загрузка диска в среднем мала, но конкретный вызов ждал.</p>
+<p class="sm">Источники: <a href="https://man7.org/linux/man-pages/man2/fsync.2.html">fsync(2)</a>, <a href="https://man7.org/linux/man-pages/man2/write.2.html">write(2)</a>, <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">Linux, /proc/sys/vm</a>, <a href="https://man7.org/linux/man-pages/man1/iostat.1.html">iostat(1)</a>. Скорости и задержки в тексте — порядки величин для иллюстрации, а не измерения.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Агент сбора логов после каждой пачки вызывает <code>write()</code>, сразу подтверждает её источнику и раз в 10 секунд делает <code>fsync</code>. Что потеряется, если агента убьёт OOM killer? А если узел потеряет питание?</p>
+<details><summary>Показать ответ</summary><p>При OOM не потеряется ничего из подтверждённого: умер процесс, а грязные страницы принадлежат ядру, и оно их допишет. Пропадёт только то, что агент держал в своём буфере и ещё не передал в <code>write()</code>, но это он и не подтверждал. При потере питания исчезнет всё, что записано после последнего удачного сброса, то есть до 10 секунд уже подтверждённых данных. Источник их не пришлёт повторно, потому что получил подтверждение. Если это неприемлемо, подтверждать нужно после <code>fsync</code>.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={o:3,n:3,q:[{s:1},{s:1},{s:0},{s:0}],m:'Записи 1 и 2 уже на диске, 3 и 4 существуют только в памяти ядра. Программа считает сохранёнными все четыре.',c:4};
+// s: 1 — есть на диске, 0 — только в page cache, -1 — потеряна
+const go=ui(st,()=>{
+  const it=(a,f)=>a.map((r,i)=>f(r,i+1)).join('');
+  $('l0').innerHTML=it(st.q,(r,i)=>`<i class="${r.s<0?'x':''}">${i}</i>`);
+  $('l1').innerHTML=it(st.q,(r,i)=>r.s<0||r.cold?'':`<i class="${r.s?'':'d'}">${i}</i>`);
+  $('l2').innerHTML=it(st.q,(r,i)=>r.s===1?`<i>${i}</i>`:'');$('msg').textContent=st.m;$('wr').disabled=st.q.length>=12;
+  const a=st.o,b=st.o+st.n;let t=0,p=0,h='';
+  for(let i=0;i<6;i++){const l=Math.max(a,i*4),r=Math.min(b,i*4+4),w=Math.max(0,r-l),part=w>0&&w<4;t+=w>0;p+=part;h+=`<div class="${part?'part':''}">${w?`<i style="left:${(l-i*4)*25}%;width:${w*25}%"></i>`:''}<span>${i*4}</span></div>`}
+  $('blk').innerHTML=h;$('ov').textContent=num(a,1)+' KiB';$('nv').textContent=num(st.n,1)+' KiB';$('tb').textContent=t;$('pb').textContent=p;$('pb').className=p?'neg':'pos';$('ra').textContent=num(t*4/st.n,1);
+  $('bm').textContent=p?`Частично задетых блоков: ${p}. Если их нет в кеше, перед записью их придётся прочитать.`:'Запись выровнена: каждый блок перезаписывается целиком, читать ничего не нужно.';
+});
+const on=(i,f)=>$(i).addEventListener('click',()=>{f();go()}),dirty=()=>st.q.filter(r=>r.s===0).length;
+on('wr',()=>{st.q.push({s:0});st.m=`Запись ${st.q.length} скопирована в page cache. write() вернул успех, диск ещё ничего не знает.`});
+on('fs',()=>{const d=dirty();st.q.forEach(r=>{if(!r.s)r.s=1});st.m=d?`fsync дождался устройства: ${d} грязных страниц теперь на диске. Это единственный момент, когда «сохранено» стало правдой.`:'Грязных страниц нет, сбрасывать нечего.'});
+on('wt',()=>{st.q.forEach(r=>{if(!r.s)r.s=1});st.m='Фоновая запись отнесла страницы на диск. Программа об этом не узнала: никакого уведомления нет.'});
+on('kl',()=>{st.m=dirty()?'Процесс убит, но page cache принадлежит ядру. Грязные страницы на месте и будут записаны как обычно. Ничего не потеряно.':'Процесс убит, данные на диске. Потерь нет.'});
+on('pw',()=>{const l=st.q.map((r,i)=>r.s===0?i+1:0).filter(Boolean);st.q.forEach(r=>{if(r.s===0)r.s=-1;r.cold=true});st.m=l.length?`Память пропала вместе с питанием. Потеряны записи ${l.join(', ')}, хотя write() для каждой вернул успех.`:'Память пропала, но всё важное уже было на диске.'});
+on('rs',()=>{st.q=[];st.m='Файл пуст. Сделай несколько записей.'});
+}</script></body></html>

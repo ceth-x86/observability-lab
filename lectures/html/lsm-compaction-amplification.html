@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Компактификация и усиление</title>
+<meta name="claude:search" content="Интерактивный урок на русском о двух стратегиях слияния файлов LSM: по размеру и по уровням. Читатель добавляет данные, меняет долю перезаписей и сравнивает усиление записи, чтения и места, а затем ищет скорость приёма, при которой диск перестаёт успевать. Кирпичная шапка. STCS, LCS, write stall, RUM.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#8a2c17;--lime:#ffe0cf;--cor:#ffbf2e;--hot2:#ffd98a;--hm:#f3c5b4;--hl:#c4755f;--hs:#6f210f;--bg:light-dark(#fff,#180c08);--ink:light-dark(#26100a,#f9ede8);--mut:light-dark(#67524a,#c9aea4);--soft:light-dark(#fdf1eb,#2b1610);--line:light-dark(#dcc2b7,#5e4035);--acc:light-dark(#8a2c17,#ffb79c);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#8a2c17,#ffb79c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.lv{display:grid;gap:6px;margin:10px 0}.lv>div{display:flex;gap:4px;align-items:center;height:30px}.lv span{font-size:13px;color:var(--mut);flex:0 0 2.6em}.lv i{height:22px;min-width:4px;border-radius:3px;background:var(--acc)}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px;margin-top:10px}.cmp b{font:700 clamp(20px,2.6vw,28px)/1.1 "Inter Tight","Inter",sans-serif;display:block}.cmp span{font-size:13px;color:var(--mut);line-height:1.3;display:block}
+</style></head><body>
+<header><div class="in">
+<h1>Файлы надо сливать. Вопрос, кто за это заплатит</h1>
+<p>Обе половины получают одни и те же данные. Слева файлы сливают, когда набралось четыре похожего размера. Справа поддерживают уровни, где ключи не пересекаются. Добавляй данные и сравнивай три счёта: запись, чтение, место.</p>
+<div class="two"><label class="ctl"><b>Сброшено MemTable: <span id="nv"></span></b><input type="range" min="1" max="80" data-r="n"></label>
+<label class="ctl"><b>Ключи: <span id="uv"></span></b><input type="range" min="0" max="3" data-r="u"></label></div>
+<div class="two" style="margin-top:6px"><div><h3 style="margin-top:0">По размеру</h3><div class="lv" id="a"></div><div class="cmp" id="ac"></div></div><div><h3 style="margin-top:0">По уровням</h3><div class="lv" id="b"></div><div class="cmp" id="bc"></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Что делает слияние</h2>
+<p><a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/lsm-write-read-path.html">Каждый сброс памяти</a> добавляет файл. Без уборки их станут тысячи, и чтение отсутствующего ключа будет обходить все. <strong>Компактификация</strong> берёт несколько отсортированных файлов, идёт по ним одновременно, как по нескольким колодам карт, и пишет один новый. Старые версии ключа при этом выбрасываются. Памяти нужно немного: по одному блоку на входной файл.</p>
+<p>Но каждый слитый байт прочитан и записан заново. За меньшее число файлов платят диском, и платят постоянно, пока идёт запись.</p>
+<h3>Три счёта</h3>
+<dl>
+<dt>Усиление записи</dt><dd>Сколько байтов ушло на диск на один байт данных. Изнашивает SSD и отнимает полосу у всех остальных.</dd>
+<dt>Усиление чтения</dt><dd>Сколько мест надо проверить ради одного ключа.</dd>
+<dt>Усиление места</dt><dd>Во сколько раз занято больше, чем нужно для последних версий.</dd>
+</dl>
+<p>Уменьшить все три разом нельзя. Это наблюдение называют гипотезой RUM: по первым буквам read, update и memory. Можно только выбрать, что сейчас дешевле.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Две стратегии</h2>
+<h3>По размеру (size-tiered)</h3>
+<p>Накопилось четыре файла похожего размера — сливаем в один, он вчетверо больше. Каждый ключ переписывается один раз на ступень, а ступеней мало: на 256 сбросов их четыре. Запись дешёвая.</p>
+<p>Но файлы одной ступени охватывают одни и те же диапазоны ключей, и смотреть надо в каждый. Старые версии живут до большого слияния. А само оно требует места: пока новый файл пишется, старые удалять нельзя. Когда сливаются самые крупные, на диске временно лежит почти двойной объём.</p>
+<h3>По уровням (leveled)</h3>
+<p>На первом уровне и глубже файлы разбиты по диапазонам ключей и <strong>не пересекаются</strong>. Значит, на каждом уровне искать нужно максимум в одном файле. Каждый следующий уровень обычно в десять раз больше предыдущего. Почти все данные лежат на последнем, и устаревших копий немного: в идеале около 10%.</p>
+<p>Плата видна в числах сверху. Чтобы опустить файл на уровень ниже, нужно слить его со всеми файлами, которые пересекаются с ним по ключам. При отношении 10 их около десяти. Один байт сверху тянет за собой перезапись десяти снизу, и так на каждом уровне.</p>
+<p>Уровень 0 — исключение. Туда падают файлы прямо из памяти, и они пересекаются. Если их накопилось много, чтение замедляется. Поэтому количество файлов на L0 — первый показатель здоровья LSM.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Когда диск перестаёт успевать</h2>
+<p>Компактификация работает в долг: сначала принимаем данные, потом приводим их в порядок. Если долг растёт быстрее, чем его гасят, всё ломается не сразу, а через часы.</p>
+<div class="two"><div><label class="ctl"><b>Приём данных: <span id="iv"></span></b><input type="range" min="1" max="60" data-r="i"></label>
+<label class="ctl"><b>Усиление записи: <span id="wv"></span></b><input type="range" min="2" max="30" data-r="w"></label>
+<label class="ctl"><b>Диск пишет: <span id="dv"></span></b><input type="range" min="50" max="1000" step="50" data-r="d"></label></div>
+<div class="bars" id="bw" style="align-content:start"></div></div>
+<p class="msg" id="bm" aria-live="polite"></p>
+<h3>Как это выглядит на графиках</h3>
+<ol>
+<li>Приём вырос. Полоса диска занята почти целиком, но задержки ещё в норме.</li>
+<li>Растёт число файлов на L0 и объём ожидающей компактификации.</li>
+<li>Замедляются чтения: больше файлов на каждый запрос. Чтения и слияния борются за один диск.</li>
+<li>Место на диске убывает быстрее, чем приходят данные: старые версии не убраны.</li>
+<li>База начинает притормаживать запись сама. В RocksDB это называется <strong>write stall</strong>. Задержка записи прыгает с микросекунд до секунд.</li>
+</ol>
+<p>Последний шаг выглядит как авария, но это защита. Без неё место закончится совсем, и тогда не получится даже слить файлы, чтобы его освободить. Поэтому следят за вторым шагом, а не ждут пятого.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как решают в базах метрик</h2>
+<p>У телеметрии удобные свойства: данные почти никогда не перезаписывают, приходят они примерно по порядку времени, а удаляют их целыми периодами. Поэтому обычно выбирают слияние по размеру внутри отрезка времени.</p>
+<p>VictoriaMetrics делит данные на месячные разделы и сливает части только внутри раздела. Старые месяцы никто не трогает, и усиление записи не растёт вместе со сроком хранения. Когда срок истёк, раздел удаляют целиком, без слияния. Prometheus так же собирает двухчасовые блоки в более крупные, но не склеивает всё в один.</p>
+<p>Отсюда и практический вывод: на диске нужен свободный запас под слияние. Сколько именно, зависит от размера самых больших частей, а не от среднего потока.</p>
+<p class="sm">Источники: <a href="https://github.com/facebook/rocksdb/wiki/Leveled-Compaction">RocksDB, Leveled Compaction</a>, <a href="https://github.com/facebook/rocksdb/wiki/Universal-Compaction">Universal Compaction</a>, <a href="https://github.com/facebook/rocksdb/wiki/Write-Stalls">Write Stalls</a>, M. Athanassoulis et al., Designing Access Methods: The RUM Conjecture, 2016, <a href="https://docs.victoriametrics.com/victoriametrics/#storage">VictoriaMetrics, Storage</a>. Симулятор действительно сливает наборы ключей: MemTable на 100 записей. Слева порог 4 файла. Справа L0 сливается, когда в нём 2 файла, уровни растут в 4 раза, и вниз сливается весь уровень целиком. Настоящий RocksDB сливает по частям, а отношение по умолчанию 10, поэтому числа другие, а соотношение похожее.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Команда перешла со слияния по размеру на слияние по уровням, чтобы ускорить чтение. Неделю всё было хорошо, потом во время пика приём остановился, хотя раньше такой же пик проходил. Диск и поток данных не менялись. Объясни.</p>
+<details><summary>Показать ответ</summary><p>Выросло усиление записи. Если было 5, а стало 15, тот же поток в 20 MB/с требует от диска 300 MB/с вместо 100. В обычные часы запаса хватало, а в пик фоновое слияние перестало успевать, долг накопился, и сработало торможение записи. Неделя понадобилась, чтобы заполнились глубокие уровни: пока их мало, усиление ниже. Считать нужно было пиковый приём, умноженный на новое усиление, и сравнить с полосой диска за вычетом чтений.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+const st={n:63,u:2,i:20,w:12,d:200},U=[400,2500,10000,1e9];
+const gen=(n,u)=>{let s=99;return Array.from({length:n},()=>{const r=new Set();for(let j=0;j<100;j++){s=(s*1664525+1013904223)%4294967296;r.add(u>1e8?s*1e3+j:Math.floor(s/4294967296*u))}return r})};
+const uni=a=>{const r=new Set();for(const s of a)for(const x of s)r.add(x);return r},sum=a=>a.reduce((x,s)=>x+s.size,0);
+self.tier=F=>{const T=[[]];let w=0,pk=0;for(const f of F){T[0].push(f);w+=f.size;for(let i=0;T[i].length>=4;i++){const m=uni(T[i]);pk=Math.max(pk,sum(T.flat())+m.size);w+=m.size;T[i]=[];(T[i+1]??=[]).push(m)}}return{L:T,w}};
+self.level=F=>{const L=[[]];let w=0;for(const f of F){L[0].push(f);w+=f.size;if(L[0].length>=2){let m=uni([...L[0],...(L[1]||[])]);w+=m.size;L[0]=[];L[1]=[m];for(let i=1,cap=400;L[i][0]&&L[i][0].size>cap;i++,cap*=4){m=uni([L[i][0],...(L[i+1]||[])]);w+=m.size;L[i]=[];L[i+1]=[m]}}}return{L,w}};
+const go=ui(st,()=>{
+  const F=gen(st.n,U[st.u]),ing=st.n*100,live=uni(F).size,A=tier(F),B=level(F),mx=Math.max(...[...A.L,...B.L].map(sum),1);
+  $('nv').textContent=st.n+', по 100 записей';$('uv').textContent=['постоянно перезаписываются','часто повторяются','повторяются редко','всегда новые'][st.u];
+  const show=(id,o)=>{$(id).innerHTML=o.L.map((r,i)=>`<div><span>${id==='a'?'×'+4**i:'L'+i}</span>${r.map(s=>`<i style="width:${s.size/mx*78}%"></i>`).join('')}</div>`).join('');const runs=o.L.flat().length,wa=o.w/ing,sa=sum(o.L.flat())/live;$(id+'c').innerHTML=[[num(wa,1),'раз записан каждый байт'],[runs,'мест проверить при поиске'],[num(sa,2),'раз занято места']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');return{wa,runs,sa}};
+  const x=show('a',A),y=show('b',B);
+  $('msg').textContent=(y.wa>x.wa*1.05?`Справа на диск записано в ${num(y.wa/x.wa,1)} раза больше.`:'Пока обе стороны записали почти одинаково: данных мало.')+(x.runs>y.runs?` Зато искать нужно в ${y.runs} местах, а не в ${x.runs}.`:x.runs<y.runs?' Слева только что прошло большое слияние, и файлов там сейчас меньше. Добавь ещё немного данных.':'')+(st.u===3?' Повторов нет, поэтому лишнего места не занимает никто.':'');
+  const need=st.i*st.w,ov=need-st.d;$('iv').textContent=st.i+' MB/с';$('wv').textContent=st.w;$('dv').textContent=st.d+' MB/с';const m=Math.max(need,st.d);
+  $('bw').innerHTML=bar('Нужно записывать',num(need)+' MB/с',[[st.i/m*100,''],[(need-st.i)/m*100,ov>0?'hot':'dim']])+bar('Диск может',num(st.d)+' MB/с',[[st.d/m*100,'']])+'<p class="sm" style="margin:0">Первая часть верхней полосы — сами данные, остальное — их перезапись.</p>';
+  $('bm').textContent=ov>0?`Не хватает ${num(ov)} MB/с. За час несделанной работы наберётся ${num(ov*3.6)} GB, и она продолжит расти, пока приём не снизится.`:need>st.d*.7?'Успевает, но запаса почти нет. Пик или большой запрос на чтение съедят остаток.':`Запас есть. Предел наступит примерно при ${num(st.d/st.w)} MB/с приёма.`;$('bm').className='msg '+(ov>0?'neg':'');
+});
+}</script></body></html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Очереди TCP-сокета</title>
+<meta name="claude:search" content="Интерактивный урок на русском о буферах TCP: читатель меняет скорость отправителя, сети и получателя и на графике видит, как растут Recv-Q и Send-Q и как закрывается окно приёма. Дальше разбор показаний ss по четырём случаям. Синяя шапка с цепочкой буферов. Backpressure, receive window, rwnd_limited.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#1240e0;--lime:#dfe7ff;--cor:#ff8a5c;--hot2:#ffc2a8;--hm:#c9d5ff;--hl:#7f98f5;--hs:#0d31b3;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1230,#eaeefb);--mut:light-dark(#4b5470,#a9b2cc);--soft:light-dark(#eef2ff,#141c36);--line:light-dark(#bcc6e2,#3b4566);--acc:light-dark(#1240e0,#a9bcff);--bad:light-dark(#b3301a,#ff9f8c);--good:light-dark(#1240e0,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:var(--hm);--line:var(--hl);--acc:var(--lime);--bad:var(--hot2);--good:var(--lime);--soft:var(--hs)}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:var(--g)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:10px;margin:14px 0}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:flex;height:20px;background:var(--soft);border-radius:3px;overflow:hidden}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;background:var(--acc)}.tr .hot{background:var(--cor)}.tr .dim{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-2px}.key .hot{background:var(--cor)}.key .dim{background:var(--line)}
+.kv{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}@media(max-width:600px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pipe div{border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:15px;line-height:1.35}.pipe b{display:block}.pipe u{display:block;text-decoration:none;height:14px;border-radius:3px;background:var(--soft);margin-top:8px;overflow:hidden}.pipe i{display:block;height:100%;background:var(--acc)}.pipe .f i{background:var(--cor)}
+</style></head><body>
+<header><div class="in">
+<h1>Send-Q растёт, а сеть ни при чём</h1>
+<p>Сервис A шлёт данные сервису B. Между ними два буфера в ядрах и сеть. Сейчас B читает медленнее, чем A пишет. Посмотри, в каком порядке заполняются буферы и когда об этом узнаёт сам A.</p>
+<div class="btn" data-k="p"><button data-v="slow">B читает медленно</button><button data-v="net">узкая сеть</button><button data-v="ok">всё успевает</button></div>
+<div class="two" style="margin-top:16px"><div>
+<label class="ctl"><b>A хочет писать: <span id="av"></span></b><input type="range" min="1" max="10" data-r="a"></label>
+<label class="ctl"><b>Сеть пропускает: <span id="nv"></span></b><input type="range" min="1" max="12" data-r="n"></label>
+<label class="ctl"><b>B читает: <span id="bv"></span></b><input type="range" min="0" max="10" data-r="b"></label>
+</div><div><svg data-c id="ch" height="215" role="img" aria-label="Размер очередей за 10 секунд"></svg><p class="key" style="margin:0"><span><i class="hot"></i>Send-Q у A</span><span><i></i>Recv-Q у B</span></p></div></div>
+<label class="ctl"><b>Момент: <span id="tv"></span></b><input type="range" min="0" max="10" step="0.25" data-r="t"></label>
+<div class="pipe" id="pp"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Кто что подтверждает</h2>
+<p>Проследим за одним сообщением. A вызывает <code>send()</code>, и ядро копирует байты в <strong>буфер отправки</strong>. Вызов вернулся, но в сеть ещё ничего могло не уйти. Затем TCP отправляет байты, ядро B кладёт их в <strong>буфер приёма</strong> и отвечает ACK. Только потом приложение B когда-нибудь вызовет <code>read()</code>.</p>
+<dl>
+<dt>Вернулся <code>send()</code></dt><dd>Байты принял локальный буфер. Причём <code>send()</code> может принять только часть, поэтому проверяют, сколько именно.</dd>
+<dt>Пришёл ACK</dt><dd>Байты приняло ядро B. Приложение могло их не увидеть и может упасть, не прочитав.</dd>
+<dt>Пришёл ответ приложения</dt><dd>Единственное доказательство, что запрос обработан. Его протокол должен предусмотреть сам: TCP такого не знает.</dd>
+</dl>
+<p>Это та же история, что с <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/filesystem-fsync-durability.html"><code>write()</code> в файл</a>: успех вызова говорит о ближайшем буфере, а не о конечной цели.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Как медленный читатель останавливает писателя</h2>
+<p>B не отправляет A никакого сообщения «помедленнее». Всё получается из одного поля в каждом ACK: <strong>окна приёма</strong>. Это число байтов, которые B ещё готов принять, то есть свободное место в его буфере.</p>
+<ol>
+<li>B читает медленно, и непрочитанные байты копятся. <code>Recv-Q</code> у B растёт. У A пока всё чисто: ACK приходят.</li>
+<li>Свободное место кончается, B объявляет окно 0. A больше не имеет права слать.</li>
+<li>Теперь байты копятся в буфере отправки A. Растёт <code>Send-Q</code>.</li>
+<li>Кончается и он. <code>send()</code> блокирует поток, а у неблокирующего сокета возвращает <code>EAGAIN</code>.</li>
+</ol>
+<p>Это <strong>backpressure</strong>: медлительность B дошла до кода A без единого специального сообщения. Очень полезное свойство, если A умеет притормозить. Если же A складывает неотправленное в свою очередь в памяти, проблема просто переезжает туда, и заканчивается всё нехваткой памяти.</p>
+<p>Когда окно равно нулю, A изредка шлёт маленькие пробы: вдруг место появилось, а сообщение об этом потерялось.</p>
+<h3>Почему буферы не делают огромными</h3>
+<p>Большой буфер сглаживает всплески, но не лечит постоянную нехватку скорости. Если B отстаёт на 4 MB/с, буфер 4 MB даёт секунду, а 40 MB — десять. Зато последний байт в полном буфере ждёт дольше. На скорости 2 MB/с очередь в 40 MB означает 20 секунд задержки: данные доходят, но уже никому не нужны.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Читаем ss</h2>
+<pre><code>$ ss -tn
+State  Recv-Q  Send-Q   Local Address:Port   Peer Address:Port
+ESTAB  0       1893120  10.0.0.5:41822       10.0.0.9:9000</code></pre>
+<p>Для установленного соединения <code>Recv-Q</code> — байты, которые приложение ещё не прочитало. <code>Send-Q</code> — байты, которые удалённая сторона ещё не подтвердила. Выбери, что видно на двух концах.</p>
+<div class="btn" data-k="q"><button data-v="0">Send-Q большой, Recv-Q большой</button><button data-v="1">Send-Q большой, Recv-Q пуст</button><button data-v="2">Send-Q пуст, Recv-Q большой</button><button data-v="3">обе пусты, но медленно</button></div>
+<p class="msg" id="qm" aria-live="polite" style="min-height:6.5em"></p>
+<p>Одного снимка мало: очередь могла появиться на миллисекунду. Смотрят несколько раз подряд, а ещё лучше накопленные времена в <code>ss -ti</code>. Поле <code>rwnd_limited</code> показывает, сколько времени соединение стояло из-за окна получателя, <code>sndbuf_limited</code> — из-за своего буфера отправки, а <code>busy</code> — сколько времени вообще были неподтверждённые данные.</p>
+<p>У сокетов в состоянии <code>LISTEN</code> те же колонки значат совсем другое, там считают соединения, а не байты. Об этом урок про <a href="https://github.com/ceth-x86/observability-lab/blob/main/lectures/html/listen-backlog.html">очередь accept</a>.</p>
+<p class="sm">Источники: <a href="https://www.rfc-editor.org/rfc/rfc9293.html">RFC 9293, TCP</a>, <a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a>, <a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a>. Симулятор упрощён: буферы постоянные, 4 MB у A и 6 MB у B, время в пути и окно перегрузки не учтены. Настоящий Linux меняет размер буферов на ходу.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Агент шлёт метрики в хранилище. У агента <code>Send-Q</code> стоит на 2 MB, ретрансмитов нет, <code>rwnd_limited</code> 95%. Поможет ли более быстрый канал между ними?</p>
+<details><summary>Показать ответ</summary><p>Нет. <code>rwnd_limited</code> говорит, что почти всё время соединение стояло из-за нулевого или малого окна получателя. Хранилище не успевает читать сокет, канал тут не узкое место. Смотреть нужно на стороне хранилища: растёт ли там <code>Recv-Q</code>, хватает ли процессора, не ждут ли потоки диска. Агенту стоит проверить, что он делает, пока <code>send()</code> не принимает данные: держит очередь на диске, в памяти или отбрасывает.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i),num=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const bar=(name,val,parts)=>`<div class="bar"><span><b>${name}</b><em>${val}</em></span><div class="tr">${parts.map(([w,c])=>`<i class="${c||''}" style="width:${Math.max(0,Math.min(100,w))}%"></i>`).join('')}</div></div>`;
+// Кнопки [data-k] и ползунки [data-r] меняют состояние st, после чего всё рисуется заново.
+function ui(st,draw){
+  const go=()=>{
+    document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(st[b.parentNode.dataset.k])===b.dataset.v));
+    document.querySelectorAll('[data-r]').forEach(e=>e.value=st[e.dataset.r]);
+    draw(st);
+  };
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-k] button');if(!b)return;const k=b.parentNode.dataset.k;st[k]=typeof st[k]==='number'?+b.dataset.v:b.dataset.v;go()});
+  document.addEventListener('input',e=>{const k=e.target.dataset.r;if(k){st[k]=+e.target.value;go()}});
+  const hot=window.claude?.hot;hot?.snapshot?.(()=>st);
+  hot?.ready?.(d=>{if(d)for(const k in st)if(typeof d[k]===typeof st[k]&&Array.isArray(d[k])===Array.isArray(st[k]))st[k]=d[k];go()});
+  go();return go;
+}
+// Линейный график: рисуется по ширине контейнера и перерисовывается при её смене.
+const drawn={},chart=(id,o)=>{if(o)drawn[id]=o;o=drawn[id];const s=$(id);if(!o||!s)return;const w=s.clientWidth||800,h=+s.getAttribute('height'),L=o.L??48,R=o.R??16,T=14,B=h-28,ly=v=>o.log?Math.log10(Math.max(v,o.y[0])):v,
+  x=v=>L+(w-L-R)*(v-o.x[0])/(o.x[1]-o.x[0]),y=v=>B-(B-T)*(ly(v)-ly(o.y[0]))/(ly(o.y[1])-ly(o.y[0]));
+  s.innerHTML=(o.bands||[]).map(b=>`<rect x="${x(b[0])}" y="${T}" width="${Math.max(0,x(b[1])-x(b[0]))}" height="${B-T}" fill="var(--cor)" opacity=".25"/>`).join('')+
+  o.yt.map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-opacity=".6"/><text x="${L-8}" y="${y(v)+5}" font-size="13" text-anchor="end" fill="var(--mut)">${o.yf?o.yf(v):v}</text>`).join('')+
+  o.xt.map(v=>`<text x="${x(v)}" y="${h-6}" font-size="13" text-anchor="middle" fill="var(--mut)">${o.xf?o.xf(v):v}</text>`).join('')+
+  o.lines.map(l=>`<path d="${l.p.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c||'var(--acc)'}" stroke-width="${l.w||3}" ${l.d?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`).join('')+
+  (o.dots||[]).map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="${d[3]||5}" fill="${d[2]||'var(--ink)'}"/>`).join('')+
+  (o.marks||[]).map(m=>`<line x1="${x(m[0])}" x2="${x(m[0])}" y1="${T}" y2="${B}" stroke="var(--cor)" stroke-width="2" stroke-dasharray="4 4"/>`).join('')};
+const cro=new ResizeObserver(e=>e.forEach(q=>chart(q.target.id)));document.querySelectorAll('svg[data-c]').forEach(s=>cro.observe(s));
+const SB=4,RB=6,PR={slow:[6,10,2],net:[6,2,8],ok:[4,10,8]};
+const st={p:'slow',last:'slow',a:6,n:10,b:2,t:3,q:'0'};
+// Каждые 10 мс: B читает, сеть переносит столько, сколько пускает окно, A дописывает в свободное место.
+self.sim=(a,n,b)=>{const o=[];let s=0,r=0;for(let i=0;i<=1000;i++){if(i%25===0)o.push([i/100,s,r]);const d=.01;const rd=Math.min(r,b*d);r-=rd;const w=Math.min(a*d,SB-s);s+=w;const m=Math.min(s,n*d,RB-r);s-=m;r+=m;}return o};
+const Q=['Получатель не читает, его буфер полон, окно закрыто, и очередь дошла до отправителя. Причина на стороне приложения B: процессор, блокировка, база, пауза сборщика мусора.','Получатель всё забирает, а подтверждений всё равно ждут долго. Причина между ними: узкий канал, потери, маленькое окно перегрузки. Проверь ретрансмиты и RTT в ss -ti. На длинном быстром канале немного неподтверждённых байтов — норма, они просто в пути.','B начал отставать, но буфер приёма ещё не полон. Это ранний сигнал: отправитель пока ничего не заметил, а через секунды заметит.','Ядро ни при чём. Байты прочитаны и застряли внутри приложения: в пуле потоков, в запросе к базе, в ожидании процессора. Или A просто мало шлёт. Дальше нужны трассировка и профиль, а не ss.'];
+const go=ui(st,()=>{
+  if(st.p!==st.last&&PR[st.p]){[st.a,st.n,st.b]=PR[st.p];st.last=st.p;go();return}
+  const o=sim(st.a,st.n,st.b),q=o[Math.round(st.t*4)],mb=x=>num(x,1)+' MB',sf=q[1]>SB-.1,rf=q[2]>RB-.15;
+  $('av').textContent=st.a+' MB/с';$('nv').textContent=st.n+' MB/с';$('bv').textContent=st.b+' MB/с';$('tv').textContent=num(st.t,2)+' с';
+  chart('ch',{x:[0,10],y:[0,7],xt:[0,2,4,6,8,10],yt:[0,2,4,6],xf:v=>v+' с',yf:v=>v+' MB',L:54,lines:[{p:o.map(e=>[e[0],e[2]])},{p:o.map(e=>[e[0],e[1]]),c:'var(--cor)'}],marks:[[st.t]]});
+  const c=(t,v,m,s)=>`<div class="${m&&v/m>.96?'f':''}"><b>${t}</b>${s}${m?`<u><i style="width:${v/m*100}%"></i></u>`:''}</div>`;
+  $('pp').innerHTML=c('Приложение A',0,0,sf?'send() ждёт':'send() проходит сразу')+c('Буфер отправки',q[1],SB,mb(q[1])+' из '+SB)+c('Буфер приёма',q[2],RB,mb(q[2])+' из '+RB)+c('Окно приёма',0,0,rf?'закрыто':mb(RB-q[2]));
+  $('msg').textContent=sf&&rf?'Оба буфера полны. A теперь пишет ровно с той скоростью, с какой читает B. Send-Q большой, но сеть почти простаивает.':sf?'Полон только буфер отправки. Получатель пуст, узкое место — сеть.':rf?'Окно закрылось. Очередь начинает копиться у отправителя.':q[2]>.3?'B отстаёт, байты копятся у него. A ещё ничего не чувствует: send() возвращается мгновенно.':q[1]>.3?'Сеть не успевает, байты копятся у отправителя. B голоден.':'Очередей нет: каждый следующий участник не медленнее предыдущего.';
+  $('qm').textContent=Q[st.q];
+});
+document.querySelectorAll('[data-r=a],[data-r=n],[data-r=b]').forEach(e=>e.addEventListener('input',()=>{st.p=st.last='own';go()}));
+}</script></body></html>
