@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Exemplars</title>
+<meta name="claude:search" content="Интерактивный урок на русском об exemplars: как от корзины гистограммы перейти к трассе одного запроса. Читатель отправляет запросы, меняет долю сохраняемых трасс и фильтр и нажимает на метки в корзинах, чтобы увидеть, открывается ли трасса. Тёмно-зелёная схема, корзины задержек. OpenTelemetry exemplar reservoir, trace_id, metrics to traces, OpenMetrics.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.bk{display:grid;gap:7px}.bk>div{display:grid;grid-template-columns:5.2em minmax(0,1fr) 8.6em;gap:10px;align-items:center;font-size:15px}.bk .tr{height:26px}.bk .tr em{position:absolute;left:8px;top:1px;font-style:normal;font-size:14px;color:#fff;text-shadow:0 0 3px #00382f,0 0 3px #00382f}.bk .tr i{background:#5fa08f}.bk .tr .hot{background:var(--cor)}
+.bk button{min-height:44px;font:600 13px ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:4px}
+.card{border:1.5px solid var(--line);border-radius:8px;padding:14px;min-height:12.5em}.card.dead{border:2px dashed var(--cor)}
+.card u{display:block;height:14px;position:relative;background:var(--soft);text-decoration:none;border-radius:3px;margin:2px 0 8px}.card i{position:absolute;top:0;bottom:0;background:var(--lime);border-radius:3px;min-width:3px}
+</style></head><body>
+<header><div class="in">
+<h1>Гистограмма знает, что медленные есть. Exemplar знает имя одного из них</h1>
+<p>Отправь запросы. Каждая корзина считает все попавшие в неё, а рядом держит ссылку на один пример. Нажми на ссылку в медленной корзине и посмотри, откроется ли трасса.</p>
+<div class="two"><div>
+<div class="btn" style="margin-bottom:14px"><button class="p" id="go">Отправить 200 запросов</button><button id="rs">Сбросить</button></div>
+<div class="ctl"><b>Доля сохраняемых трасс</b><div class="btn" data-k="p"><button data-v="1">1%</button><button data-v="10">10%</button><button data-v="100">100%</button></div></div>
+<div class="ctl"><b>Кто может стать примером</b><div class="btn" data-k="flt"><button data-v="tb">Только сохранённые трассы</button><button data-v="on">Любой запрос</button></div></div>
+<div class="card" id="card" aria-live="polite"></div>
+</div><div><div class="bk" id="bk"></div>
+<div class="figs"><div><b id="n"></b><span>запросов учтено в корзинах</span></div><div><b id="k"></b><span>трасс сохранено</span></div><div><b id="x"></b><span>примеров хранится</span></div></div></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Задержки сгенерированы. Настройки действуют на новые запросы. Корзины показаны непересекающимися.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Какую дыру он закрывает</h2>
+<p>График p99 подскочил. Следующий вопрос дежурного: «покажи мне хоть один такой запрос». Метрика ответить не может, она сложила запросы и забыла их. Можно искать трассы по времени и длительности, но это перебор, который к тому же требует, чтобы хранилище умело такой поиск.</p>
+<p>Очевидная идея, положить <code>trace_id</code> в метку, разорительна. Трасса у каждого запроса своя, значит каждый запрос создаст новый ряд. Exemplar решает задачу иначе: корзина остаётся обычным счётчиком, а рядом лежит <em>одно</em> конкретное наблюдение со ссылкой. В тексте это выглядит так:</p>
+<pre><code>http_request_duration_seconds_bucket{route="/pay",le="2.5"} 42 # {trace_id="4bf92f35…",span_id="00f067aa…"} 1.73
+└──────────────── ряд и его метки ────────────────────┘ └┬┘   └────────── пример ────────────────┘ └─ его значение
+                                                      счётчик</code></pre>
+<p>Всё после <code>#</code> не входит в адрес ряда. Завтра там будет другой <code>trace_id</code>, а ряд останется тем же. Сам пример уже учтён: наблюдение 1,73 с входит и в 42, и в <code>_sum</code>, и в <code>_count</code>. Прибавлять его ещё раз не нужно.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Путь одного наблюдения</h2>
+<ol>
+<li>Обработчик закончил запрос за 1,73 с и записывает длительность. В этот момент у него есть контекст текущей трассы.</li>
+<li>Гистограмма находит корзину и увеличивает счётчик. Это происходит всегда.</li>
+<li>Фильтр решает, годится ли наблюдение в примеры. В OpenTelemetry по умолчанию годятся только те, чья трасса будет сохранена (<code>TraceBased</code>).</li>
+<li>Наблюдение попадает в небольшое хранилище (reservoir). Для гистограммы это одна ячейка на корзину, поэтому новый пример вытесняет старый.</li>
+<li>При сборе счётчики и примеры уходят вместе.</li>
+</ol>
+<p>Ячейка на каждую корзину важнее, чем кажется. Если бы хранили просто несколько случайных запросов, почти все они были бы быстрыми: быстрых больше. А так даже редкая медленная корзина получает собственный пример.</p>
+<p>Какое из наблюдений останется, зависит от библиотеки. Клиент Prometheus для Go оставляет последнее переданное. Спецификация OpenTelemetry рекомендует выбирать случайно с равным весом, но разрешает и последнее. Код с <code>client_golang</code> передаёт пример явно:</p>
+<pre><code>obs := duration.WithLabelValues(route)
+if sc := trace.SpanContextFromContext(ctx); sc.IsSampled() {
+    obs.(prometheus.ExemplarObserver).ObserveWithExemplar(
+        sec, prometheus.Labels{"trace_id": sc.TraceID().String()})
+} else {
+    obs.Observe(sec)   // наблюдение считаем в любом случае
+}</code></pre>
+<p>Ветка <code>else</code> обязательна. Без неё гистограмма станет считать только сохранённые трассы, и вместо всех запросов ты увидишь один процент.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Две выборки спорят друг с другом</h2>
+<p>Поставь 1% и отправь пару сотен запросов. Медленная корзина считает свои запросы, а примера в ней нет. Причина в арифметике: если за минуту в корзину попало 5 запросов, а сохраняется каждый сотый, то хотя бы один сохранится с вероятностью</p>
+<pre><code>1 − 0,99⁵ ≈ 4,9%</code></pre>
+<p>То есть примеров нет именно там, где они нужны. Теперь включи «Любой запрос». Ссылки появятся в каждой корзине, но большинство ведёт в никуда: трассу никто не сохранил.</p>
+<p>Ни один фильтр этого не исправит, потому что проблема в решении о сохранении. Его приняли в начале, когда ещё не знали, что запрос будет медленным. Сборщик, который решает в конце, сохранит медленные трассы. Но приложение об этом решении не знает: оно выпустило пример раньше. Поэтому с решением в конце берут фильтр «любой запрос» и мирятся с тем, что часть ссылок мертва, а в медленных корзинах живы почти все.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Чего от примера ждать нельзя</h2>
+<dl>
+<dt>Он не типичен</dt><dd>Это один запрос из корзины. По нему ищут гипотезу, а проверяют её сравнением групп. Вывод «все медленные тормозят на базе» по одной трассе преждевременен.</dd>
+<dt>Он не журнал</dt><dd>Предыдущие примеры вытеснены без следа. Между двумя опросами в корзине могло смениться сто запросов, сохранится один.</dd>
+<dt>Он хранится недолго</dt><dd>В Prometheus это кольцевой буфер в памяти, один на все ряды, по умолчанию 100 000 примеров. Функция считается экспериментальной и включается флагом <code>--enable-feature=exemplar-storage</code>. Один пример с trace_id занимает около 100 байт, значит полный буфер около 10 МБ.</dd>
+<dt>Он может не доехать</dt><dd>Классический текстовый формат Prometheus примеров не содержит, нужен OpenMetrics или protobuf. При пересылке через remote write их тоже надо включить отдельно (<code>send_exemplars</code>). Ошибки не будет, ссылки просто исчезнут.</dd>
+</dl>
+<h3>Осторожно с отфильтрованными атрибутами</h3>
+<p>В OpenTelemetry можно убрать <code>user_id</code> из метрики настройкой View. Из рядов он пропадёт, но по спецификации SDK обязан сохранить отброшенные атрибуты в примере. Для расследования удобно. Если же атрибут убирали ради приватности, он продолжит утекать этим путём, и его нужно не записывать вовсе или отключить примеры.</p>
+<p class="sm">Источники: <a href="https://opentelemetry.io/docs/specs/otel/metrics/sdk/#exemplar">OpenTelemetry SDK, Exemplar</a>, <a href="https://prometheus.io/docs/prometheus/latest/feature_flags/#exemplars-storage">Prometheus, Exemplars storage</a>, <a href="https://github.com/prometheus/client_golang/blob/main/prometheus/histogram.go">histogram.go в client_golang</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>После включения примеров p99 на графике не изменился, но дежурный жалуется: ссылки есть у быстрых корзин, а у корзины больше 2,5 с их почти не бывает. Трассы сохраняются с вероятностью 2%, решение принимается в начале, в медленную корзину попадает около 10 запросов между опросами. Коллега предлагает добавить больше границ в гистограмму. Поможет ли это?</p>
+<details><summary>Показать ответ</summary><p>Нет. Вероятность, что среди 10 медленных есть сохранённая трасса, равна 1 − 0,98¹⁰ ≈ 18%, то есть четыре опроса из пяти проходят без примера. Новые границы разделят те же 10 запросов на несколько корзин, и в каждой шанс станет ещё меньше. К тому же вырастет число рядов. Помогает менять решение о сохранении: оставлять медленные трассы в конце обработки и разрешить примеры для всех запросов.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const UP=[.05,.1,.25,.5,1,2.5,Infinity],NAMES=['≤ 0,05','≤ 0,1','≤ 0,25','≤ 0,5','≤ 1','≤ 2,5','> 2,5'];
+const st={seed:7,c:[0,0,0,0,0,0,0],ex:[null,null,null,null,null,null,null],kept:0,p:'1',flt:'tb',sel:-1};
+const rnd=()=>{st.seed=(st.seed*1664525+1013904223)%4294967296;return st.seed/4294967296};
+const hex=()=>Math.floor(rnd()*0xfffff).toString(16).padStart(5,'0');
+function send(n){
+  for(let i=0;i<n;i++){
+    const z=Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(6.2832*rnd()),slow=rnd()<.02,v=slow?1.2+rnd()*3:.09*Math.exp(z*.6);
+    const b=UP.findIndex(u=>v<=u),keep=rnd()<st.p/100,id=hex();
+    st.c[b]++;                                  // счётчик растёт всегда
+    if(keep)st.kept++;
+    if(keep||st.flt==='on')st.ex[b]={v,id,keep}; // пример вытесняет предыдущий
+  }
+}
+function draw(){
+  const m=Math.max(1,...st.c),tot=st.c.reduce((a,b)=>a+b),have=st.ex.filter(Boolean).length;
+  $('bk').innerHTML=st.c.map((c,i)=>{const e=st.ex[i];return `<div><span>${NAMES[i]} с</span><span class="tr"><i class="${i>4?'hot':''}" style="width:${c?Math.max(1,c/m*100):0}%"></i><em>${ru(c)}</em></span>${e?`<button id="e${i}" data-e="${i}" aria-pressed="${st.sel===i}" aria-label="Открыть пример из корзины ${NAMES[i]}">${e.id}… →</button>`:'<span class="sm">нет примера</span>'}</div>`}).join('');
+  $('n').textContent=ru(tot);$('k').textContent=ru(st.kept);$('x').textContent=have;
+  const e=st.ex[st.sel],card=$('card');card.className='card'+(e&&!e.keep?' dead':'');
+  if(!e)card.innerHTML='<b>Трасса не выбрана</b><p style="margin-top:6px">Нажми на ссылку справа от корзины.</p>';
+  else if(!e.keep)card.innerHTML=`<b>Трасса ${e.id}… не найдена</b><p style="margin-top:6px">Пример честный: такой запрос был и длился ${ru(e.v,2)} с. Но его трассу решили не сохранять, и открывать нечего.</p>`;
+  else{const s=e.v>1.1,w=s?86:45,r=(t,l,x,d)=>`<span>${t}</span> <span class="sm">${d<1?ru(Math.max(1,d*1000))+' мс':ru(d,2)+' с'}</span><u><i style="left:${l}%;width:${x}%"></i></u>`;card.innerHTML=`<b>Трасса ${e.id}…</b><div style="margin-top:8px">${r('POST /pay',0,100,e.v)}${r('проверка корзины',2,s?4:30,e.v*(s?.04:.3))}${r('вызов провайдера',s?10:38,w,e.v*w/100)}</div>`+(s?'Почти всё время ушло на ожидание провайдера.':'Обычный запрос, ничего подозрительного.')}
+  const slowC=st.c[5]+st.c[6],slowE=[5,6].filter(i=>st.ex[i]).length,dead=st.ex.filter(x=>x&&!x.keep).length;
+  $('msg').textContent=!tot?'Пока пусто.':dead?`Примеров много, но мёртвых ссылок среди них ${dead} из ${have}: трассы этих запросов не сохранены.`:slowC&&!slowE?`В двух медленных корзинах ${slowC} запросов и ни одного примера. Ни одна из этих трасс не попала в сохранённые.`:slowE?'У медленной корзины есть живой пример. Один щелчок вместо поиска по времени. Отправь ещё запросы: счётчики вырастут, а ссылка сменится на новую.':'Отправь ещё, чтобы заполнить медленные корзины.';
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('#go,#rs,[data-e]');if(!b)return;
+  if(b.id==='go')send(200);else if(b.id==='rs')Object.assign(st,{seed:7,c:[0,0,0,0,0,0,0],ex:Array(7).fill(null),kept:0,sel:-1});else st.sel=+b.dataset.e;
+  const id=b.id;render();$(id).focus()});
+send(200);
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>

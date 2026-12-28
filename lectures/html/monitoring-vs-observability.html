@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Мониторинг и наблюдаемость</title>
+<meta name="claude:search" content="Интерактивный урок на русском о разнице между мониторингом и наблюдаемостью, known unknowns и unknown unknowns. Читатель ищет причину сбоя среди 6000 запросов, группируя их по разным полям, и видит, что готовая метрика не отвечает на вопрос, о котором не подумали заранее. Тёмно-зелёная схема, столбцы долей ошибок. Monitoring vs observability, wide events.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.crumb{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;margin:0 0 10px;font-size:15px}
+.bar button{min-height:44px;padding:4px 10px;width:100%;border:0;border-radius:4px;background:transparent;display:grid;gap:4px}.bar button:hover{background:var(--soft)}
+.bar button span{display:flex;justify-content:space-between;gap:12px;font-weight:400}.bar button b{font-weight:700}
+.no{border:2px dashed var(--cor);border-radius:8px;padding:18px;margin:0}
+.t4{border-collapse:collapse;width:100%;max-width:440px;margin:0 0 12px;font-variant-numeric:tabular-nums}.t4 td,.t4 th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;font-size:15px}.t4 th:first-child,.t4 td:first-child{text-align:left}
+</style></head><body>
+<header><div class="in">
+<h1>Дашборд видит сбой, но не может ответить на новый вопрос</h1>
+<p>Магазин теряет заказы: общая доля ошибок выросла с обычных 0,4%. Найди, кто именно страдает. Начни с метрики, потом переключись на события. Нажатие на столбец оставляет только эти запросы.</p>
+<div class="two"><div>
+<div class="ctl"><b>Что мы сохранили</b><div class="btn" data-k="src"><button data-v="m">Счётчик с метками region и endpoint</button><button data-v="e">Событие на каждый запрос</button></div></div>
+<div class="ctl"><b>Сгруппировать по полю</b><div class="btn" data-k="by"><button data-v="region">region</button><button data-v="endpoint">endpoint</button><button data-v="version">app_version</button><button data-v="pay">payment</button><button data-v="flag">new_checkout</button></div></div>
+</div><div>
+<div class="crumb" id="crumb"></div>
+<div class="bars" id="bars"></div>
+</div></div>
+<div class="figs"><div><b id="n"></b><span>запросов в выборке</span></div><div><b id="er"></b><span>доля ошибок в ней</span></div><div><b id="cov"></b><span>всех ошибок попало в выборку</span></div><div><b id="sz"></b><span id="szl"></span></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sm">Данные сгенерированы для урока: 6000 запросов, причина сбоя заложена заранее.</p>
+</div></header>
+
+<section><div class="in">
+<h2>Метрика хранит ответ на вопрос, который ты уже задал</h2>
+<p>Проследим за одним запросом. Обработчик знает о нём много: регион, путь, версию приложения, способ оплаты, включённые флаги, длительность, исход. Затем выполняется строка:</p>
+<pre><code>requests.WithLabelValues(region, endpoint, status).Inc()</code></pre>
+<p>Счётчик увеличился на единицу, а остальные поля забыты. Это не ошибка: благодаря забывчивости 6000 запросов сжались в пару десятков чисел, которые дёшево хранить годами и быстро рисовать. Но решение, что забыть, принято в момент написания кода. Во время аварии добавить метку <code>app_version</code> можно только для будущих запросов.</p>
+<p>Отсюда два типа вопросов:</p>
+<dl>
+<dt>Known unknown</dt><dd>Вопрос известен, неизвестен ответ. «Какая сейчас доля ошибок в eu?» Под такой вопрос заранее заводят метрику, график и правило оповещения. Этим занимается <strong>мониторинг</strong>.</dd>
+<dt>Unknown unknown</dt><dd>Неизвестен сам вопрос. Никто не планировал график «ошибки у версии 5.2.0 при оплате кошельком», потому что не ждал такой поломки. Способность ответить на него по уже собранным данным и есть <strong>наблюдаемость</strong>.</dd>
+</dl>
+<p>Слово пришло из теории управления: система наблюдаема, если по её выходам можно восстановить внутреннее состояние. Поэтому наблюдаемость нельзя купить вместе с хранилищем. Это свойство самой системы и того, что она о себе рассказывает.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Почему не спасут две метрики вместо одной</h2>
+<p>Допустим, ты предусмотрел оба поля и завёл два счётчика ошибок: по версии и по способу оплаты. За час прошла тысяча запросов, оба показывают подозрительное:</p>
+<div class="two"><div>
+<table class="t4"><tr><th>Счётчик</th><th>Запросов</th><th>Ошибок</th></tr><tr><td>version = 5.2.0</td><td>100</td><td>10</td></tr><tr><td>payment = wallet</td><td>100</td><td>10</td></tr><tr><td>всего</td><td>1000</td><td>20</td></tr></table>
+<p>Верно ли, что ломается именно сочетание новой версии с кошельком? По этим числам сказать нельзя. Переключи два мира: в обоих счётчики одинаковы до единицы.</p>
+<div class="btn" data-k="w"><button data-v="a">Мир А</button><button data-v="b">Мир Б</button></div>
+</div><div>
+<table class="t4" id="joint"></table>
+<p id="jm" class="msg" style="min-height:6.5em"></p>
+</div></div>
+<p>Счётчики хранят итоги по строкам и по столбцам, а сбой сидит в ячейке. Восстановить ячейки из итогов невозможно, информация потеряна при записи. Можно завести один счётчик с обеими метками, но для пяти полей по десять значений это уже до 100 000 рядов, и всё равно окажется, что нужно было шестое.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что делает систему наблюдаемой</h2>
+<p>В симуляторе сработали три свойства событий, и убирать нельзя ни одно.</p>
+<ol>
+<li><strong>Много полей у одной записи.</strong> Версия, оплата и исход лежат вместе, поэтому их сочетание можно проверить потом. Такую запись называют широким событием (wide event).</li>
+<li><strong>Поля с большим числом значений.</strong> <code>user_id</code> или <code>build_id</code> в метрике разорительны, а в событии это просто ещё одна строка. Именно они приводят от «у некоторых не работает» к конкретному запросу.</li>
+<li><strong>Быстрый перебор.</strong> Расследование состоит из цикла: сгруппировал, увидел выделяющийся столбец, отфильтровал, сгруппировал по другому полю. Если шаг занимает десять минут, до пятого шага никто не дойдёт.</li>
+</ol>
+<h3>Чем за это платят</h3>
+<p>Объём событий растёт вместе с трафиком, а объём метрики нет. При 6000 запросов это незаметно, при 50 000 в секунду уже приходится хранить только часть и сокращать срок. Выборка вносит собственную ошибку: редкий сбой может в неё не попасть.</p>
+<h3>Где наблюдаемость тоже кончается</h3>
+<p>Событие отвечает только про записанные поля. Если приложение не сообщило, какой из двух платёжных шлюзов выбрало, никакая группировка этого не покажет. Широкие события отодвигают границу, но не отменяют её. Поэтому после инцидента полезно спросить: какого поля нам не хватило?</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Одно не заменяет другое</h2>
+<p>Из симулятора легко вынести, что метрики устарели. Но кто сообщил о сбое? Никто не сидит и не группирует события круглосуточно. Первым должно сработать дешёвое и надёжное правило: «доля ошибок выше порога». Обычный ход инцидента выглядит так:</p>
+<dl>
+<dt>Мониторинг</dt><dd>Замечает <em>симптом</em> по заранее выбранному показателю и будит человека. Требования: мало ложных срабатываний, быстрый ответ, работа даже при перегрузке.</dd>
+<dt>Наблюдаемость</dt><dd>Помогает найти <em>причину</em>. Требования: любые сочетания полей и возможность дойти до одного запроса.</dd>
+<dt>Снова мониторинг</dt><dd>Если причина может повториться и важна пользователю, вопрос становится известным. Теперь его дёшево превратить в метрику.</dd>
+</dl>
+<p>Типовая ловушка: пытаться предугадать каждую поломку и завести под неё алерт. Сотня алертов на причины всё равно пропустит сто первую, зато дежурный привыкнет их закрывать. Алерты на симптом, видимый пользователю, ловят и те поломки, о которых ты не подумал.</p>
+<p class="sm">Источники: Observability Engineering, 2-е издание, и <a href="https://sre.google/sre-book/monitoring-distributed-systems/">SRE Book, Monitoring Distributed Systems</a>.</p>
+</div></section>
+
+<section><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Команда поиска хранит две метрики: длительность по <code>datacenter</code> и длительность по <code>language</code>. Жалуются пользователи с длинными запросами на японском. На обоих графиках небольшой рост. Коллега предлагает добавить третью метрику, по длине запроса. Подтвердит ли она гипотезу об этом сценарии, если жалобы повторятся? Что изменить в данных?</p>
+<details><summary>Показать ответ</summary><p>Не подтвердит. Появится третий отдельный итог: длинные запросы стали медленнее. Останется неизвестным, те же это запросы, что и японские, или другие. Нужны данные, где язык, длина и длительность лежат в одной записи: событие на запрос или, если вопрос стал постоянным, одна метрика с обеими метками и длиной, разбитой на несколько диапазонов. О прошлом инциденте новая метрика не расскажет ничего.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st={src:'m',by:'region',w:'a',f:{}};
+// Детерминированный генератор, чтобы у всех читателей были одинаковые данные.
+let seed=20;const rnd=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296};
+const pick=o=>{let r=rnd();for(const [v,p] of o){if(r<p)return v;r-=p}return o[0][0]};
+const EV=Array.from({length:6000},()=>{
+  const e={region:pick([['eu',.45],['us',.35],['ap',.2]]),endpoint:pick([['/checkout',.4],['/cart',.35],['/pay/confirm',.25]]),version:pick([['5.1.9',.58],['5.1.8',.28],['5.2.0',.14]]),pay:pick([['card',.68],['wallet',.2],['invoice',.12]]),flag:pick([['off',.5],['on',.5]])};
+  e.bad=rnd()<(e.version==='5.2.0'&&e.pay==='wallet'?.88:.004);return e});
+const BAD=EV.filter(e=>e.bad).length;
+const NAME={region:'region',endpoint:'endpoint',version:'app_version',pay:'payment',flag:'new_checkout'};
+function draw(){
+  const has=k=>st.src==='e'||k==='region'||k==='endpoint';
+  for(const k in st.f)if(!has(k))delete st.f[k];
+  const sel=EV.filter(e=>Object.entries(st.f).every(([k,v])=>e[k]===v)),bad=sel.filter(e=>e.bad).length;
+  const fs=Object.entries(st.f);
+  $('crumb').innerHTML=fs.length?'Оставлены: '+fs.map(([k,v])=>`<button data-x="${k}">${NAME[k]} = ${v} ✕</button>`).join(''):'Все запросы';
+  if(!has(st.by))$('bars').innerHTML=`<p class="no"><b>Поля ${NAME[st.by]} в счётчике нет.</b><br>Оно было известно обработчику, но не попало в метки. Для прошедших запросов его уже не вернуть.</p>`;
+  else{
+    const g={};for(const e of sel){const r=g[e[st.by]]??=[0,0];r[0]++;r[1]+=e.bad}
+    $('bars').innerHTML=Object.entries(g).sort((a,b)=>b[1][1]/b[1][0]-a[1][1]/a[1][0]).map(([v,[n,b]])=>{const p=b/n*100;return `<div class="bar"><button data-f="${v}"><span><b>${v}</b><em style="font-style:normal">${ru(p,1)}% ошибок, ${ru(n)} запр.</em></span><span class="tr"><i class="${p>bad/sel.length*150&&b>5?'hot':''}" style="width:${p}%"></i></span></button></div>`}).join('');
+  }
+  $('n').textContent=ru(sel.length);$('er').textContent=ru(bad/sel.length*100,1)+'%';$('cov').textContent=ru(bad/BAD*100)+'%';
+  $('sz').textContent=st.src==='m'?'18':ru(6000);$('szl').textContent=st.src==='m'?'рядов: 3 региона × 3 пути × 2 исхода':'событий по 6 полей';
+  let m;
+  if(st.src==='m')m=has(st.by)?'Метрика отвечает мгновенно, но столбцы почти одинаковы: сбой не связан с этим полем. Других полей у неё нет.':'Вот граница мониторинга. Вопрос разумный, но данные для него никто не сохранил.';
+  else if(st.f.version==='5.2.0'&&st.f.pay==='wallet')m=`Причина локализована: версия 5.2.0 вместе с оплатой кошельком. Здесь ${ru(bad/sel.length*100)}% ошибок и почти все отказы магазина. Такого графика не было ни на одном дашборде.`;
+  else if(st.f.version==='5.2.0'||st.f.pay==='wallet')m='Уже теплее: ошибок в выборке стало больше, но большинство запросов в ней всё ещё проходит. Сгруппируй остаток по другому полю.';
+  else if(st.by==='version'||st.by==='pay')m='Один столбец резко выше остальных. Нажми на него, чтобы оставить только эти запросы, и группируй дальше.';
+  else m='По этому полю разницы почти нет. Это тоже результат: гипотеза отброшена за секунду. Попробуй другое поле.';
+  $('msg').textContent=m;
+  const J=st.w==='a'?[10,0,0,10]:[0,10,10,0];
+  $('joint').innerHTML=`<tr><th>Ошибок</th><th>wallet</th><th>другая оплата</th></tr><tr><td>5.2.0</td><td>${J[0]} из 10</td><td>${J[1]} из 90</td></tr><tr><td>старые</td><td>${J[2]} из 90</td><td>${J[3]} из 810</td></tr>`;
+  $('jm').textContent=st.w==='a'?'Сочетание сломано полностью: отказали все 10 запросов. Ещё 10 ошибок раскиданы по остальному трафику. Нужно откатывать поддержку кошелька в новой версии.':'Сочетание работает без единой ошибки. Новая версия и кошелёк ломаются независимо, по разным причинам. Нужны два разных исправления.';
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-f],[data-x]');if(!b)return;if(b.dataset.x)delete st.f[b.dataset.x];else st.f[st.by]=b.dataset.f;render()});
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>

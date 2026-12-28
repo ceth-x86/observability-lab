@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Метки метрик</title>
+<meta name="claude:search" content="Интерактивный урок на русском о метках Prometheus: метка как измерение, sum by, метки цели и метки метрики, конфликт имён и honor_labels. Читатель выбирает, какие метки оставить, и видит, как 12 рядов складываются в группы, затем разбирает, откуда берутся job и instance. Тёмно-зелёная схема, сетка рядов. Labels as dimensions, target labels, metric labels, relabeling.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--bg:light-dark(#fff,#071a17);--ink:light-dark(#0c1f1b,#eaf3ea);--mut:light-dark(#4d5f5a,#a5bab2);--soft:light-dark(#eef6dc,#0f2f29);--line:light-dark(#b9c7c0,#36544c);--acc:light-dark(#00614f,#cdeb8f);--bad:light-dark(#b9301b,#ff9a88);--good:light-dark(#00614f,#cdeb8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header{background:var(--g);color:#fff;--ink:#fff;--mut:#bdd5cc;--line:#5d8a80;--acc:var(--lime);--bad:#ff9a88;--good:var(--lime);--soft:#00382f}
+.in{max-width:1120px;margin:auto}.soft{background:var(--soft)}
+h1{font:700 clamp(32px,5vw,50px)/1.06 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:700 clamp(24px,3vw,32px)/1.15 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h3{font-size:19px;line-height:1.3;margin:26px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 14px}ul,ol{padding-left:1.3em;margin:0 0 14px}li{margin-bottom:6px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:16px;margin:0 0 16px;font-size:14px;line-height:1.6;overflow-x:auto;border-radius:6px}.soft pre{background:var(--bg)}pre code{overflow-wrap:normal;font-size:1em}
+.two{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ctl{margin:0 0 14px}.ctl>b{display:block;font-size:15px;margin-bottom:6px}
+.btn{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1.5px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button[aria-pressed=true],button.p{background:var(--acc);color:var(--bg)}header button[aria-pressed=true],header button.p{color:#00463c}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px 24px;border-top:1.5px solid var(--line);padding-top:14px;margin:16px 0}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1.1 "Inter Tight","Inter","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}.figs span{font-size:14px;color:var(--mut);display:block;line-height:1.35}
+.neg{color:var(--bad)}.pos{color:var(--good)}.sm{font-size:14px;color:var(--mut)}
+.msg{min-height:4.8em;margin:14px 0 0}
+.ask{border:2.5px solid var(--acc);border-radius:10px;padding:clamp(18px,3vw,32px)}
+summary{cursor:pointer;text-decoration:underline;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{margin:0 0 14px;display:grid;gap:4px 24px;grid-template-columns:minmax(0,1fr);max-width:900px}dt{font-weight:700}dd{margin:0 0 10px}@media(min-width:700px){dl{grid-template-columns:13em minmax(0,1fr)}}
+a{color:var(--acc)}svg{display:block;width:100%;overflow:visible}svg text{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.two+p,.two+dl,.two+h3,.btn+p,.msg+p,.msg+dl{margin-top:18px}
+.bars{display:grid;gap:9px}.bar{display:grid;gap:3px}.bar>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;font-size:15px}.bar>span em{font-style:normal;color:var(--mut)}
+.tr{display:block;height:18px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.soft .tr{background:var(--bg)}.tr i{display:block;height:100%;min-width:2px;background:var(--acc)}.tr .hot{background:var(--cor)}
+.cube{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.cube div{border-radius:5px;padding:8px 10px;font-size:14px;line-height:1.35;color:#00463c}.cube b{display:block;font-size:20px}
+.line{display:flex;flex-wrap:wrap;gap:6px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0 0 14px}.line span{padding:4px 8px;border-radius:4px;border:1.5px solid var(--line);overflow-wrap:anywhere}.line .app{background:var(--acc);color:var(--bg);border-color:var(--acc)}.line .srv{border:2px solid var(--acc)}.line .badl{border:2px dashed var(--bad);color:var(--bad)}
+</style></head><body>
+<header><div class="in">
+<h1>Метка нужна, если по ней будут складывать или сравнивать</h1>
+<p>Счётчик запросов хранит 12 рядов: 2 метода, 3 маршрута, 2 экземпляра. Включай метки, которые хочешь сохранить в ответе. Ряды одного цвета сложатся в одно число.</p>
+<div class="two"><div>
+<div class="ctl"><b>Оставить в ответе</b><div class="btn"><button data-t="method">method</button><button data-t="route">route</button><button data-t="instance">instance</button></div></div>
+<pre style="background:#00382f"><code id="q"></code></pre>
+<div class="bars" id="res"></div>
+</div><div class="cube" id="cube"></div></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></header>
+
+<section><div class="in">
+<h2>Имя и метки вместе и есть адрес ряда</h2>
+<p>Обработчик выполнил <code>requests.With(method="GET", route="/orders").Inc()</code>. Реестр собирает из имени и меток ключ, ищет по нему ряд и прибавляет единицу. Если такого ключа ещё не было, появляется новый ряд. Объявлять его заранее не нужно, и в этом есть опасность: любое новое значение метки молча создаёт ряд.</p>
+<p>Для Prometheus имя метрики тоже метка, со служебным именем <code>__name__</code>. Поэтому две записи ниже означают один ряд:</p>
+<pre><code>http_requests_total{method="GET", route="/orders"}
+{__name__="http_requests_total", method="GET", route="/orders"}</code></pre>
+<p>Порядок меток не важен. Чтобы одинаковые наборы давали одинаковый ключ, их сортируют по имени. Учебный реестр второй недели делает это один раз, при регистрации семейства. Важно и обратное: изменилось значение любой метки, значит это другой ряд с собственной историей. Старый при этом не переименуется, а просто перестанет получать точки.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Измерение должно пережить сложение</h2>
+<p>Запросы GET и POST можно сложить и получить все запросы. Значит, <code>method</code> хорошее измерение: сумма по нему имеет смысл, и любая метка, которую ты уберёшь, просто сворачивается. Проверяй этим каждую новую метку.</p>
+<h3>Когда сумма обманывает</h3>
+<p>Представь метку <code>stage</code> со значениями <code>parsed</code>, <code>validated</code>, <code>saved</code> и <code>total</code>. Каждый заказ проходит несколько стадий, а <code>total</code> уже содержит остальные. Запрос <code>sum()</code> посчитает один заказ несколько раз и не предупредит. Итог не должен лежать рядом с частями. Если события не исключают друг друга, лучше завести отдельные метрики.</p>
+<h3>Когда меток слишком мало</h3>
+<p>Две метрики <code>http_errors_total</code> и <code>http_success_total</code> хуже одной с меткой <code>status</code>: чтобы получить долю, придётся помнить оба имени. А если отказ появится только в новой, третьей метрике, старые запросы его не заметят.</p>
+<h3>Среднее не складывается</h3>
+<p>Метки сворачивают сложением, поэтому ряд должен хранить то, что можно складывать. Вместо «среднего времени по маршруту» отдавай сумму времени и число запросов. Среднее для любой группы получится делением, и оно будет верным.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Кто знает ответ, тот и ставит метку</h2>
+<p>Приложение знает метод и маршрут. Знает ли оно, что работает в кластере <code>prod-eu</code> под именем <code>10.0.3.7:8080</code>? Обычно нет, и не должно: тот же образ запускают в тестовой среде, и код при этом не меняется. Зато это знает Prometheus, который сам выбрал, куда идти за метриками.</p>
+<dl>
+<dt>Метки метрики</dt><dd>Описывают событие: <code>method</code>, <code>route</code>, <code>status</code>. Меняются от запроса к запросу внутри одного процесса. Ставит приложение.</dd>
+<dt>Метки цели (target labels)</dt><dd>Описывают источник: <code>job</code>, <code>instance</code>, <code>cluster</code>, <code>region</code>. Одинаковы для всего, что пришло за один опрос. Ставит сервер из конфигурации и service discovery.</dd>
+</dl>
+<p><code>instance</code> это адрес, который опросили, обычно <code>host:port</code>. <code>job</code> объединяет однотипные экземпляры. Соответствие с OpenTelemetry простое: метки цели играют роль ресурса, метки метрики роль атрибутов.</p>
+<p>Есть и практическая польза. Когда pod недоступен, приложение ничего прислать не может, но сервер всё равно запишет <code>up{job="shop",instance="10.0.3.7:8080"} 0</code>. О мёртвом процессе сообщает тот, кто жив.</p>
+</div></section>
+
+<section class="soft"><div class="in">
+<h2>Что будет, если оба поставят одну и ту же метку</h2>
+<p>Приложение решило помочь и само добавило <code>instance</code>. Посмотри, что попадёт в хранилище. Залиты метки приложения, в рамке метки сервера.</p>
+<div class="two"><div>
+<div class="ctl"><b>Кто отдаёт метрику</b><div class="btn" data-k="src"><button data-v="app">Обычное приложение</button><button data-v="push">Посредник для пакетных заданий</button></div></div>
+<div class="ctl"><b>honor_labels в настройке опроса</b><div class="btn" data-k="hl"><button data-v="f">false, по умолчанию</button><button data-v="t">true</button></div></div>
+</div><div><b>Отдано</b><div class="line" id="in"></div><b>Сохранено</b><div class="line" id="out"></div></div></div>
+<p class="msg" id="hm" aria-live="polite"></p>
+<p>Правило такое: при <code>false</code> сервер верит себе, а чужую метку переименовывает в <code>exported_instance</code>. При <code>true</code> верит источнику. Второе нужно, когда опрашивают посредника (Pushgateway, другой Prometheus при федерации), который пересказывает чужие метрики и честно указывает, чьи они. Для обычных приложений <code>true</code> опасен: любой сервис сможет представиться другим.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Что делать со сведениями, которые нужны редко</h2>
+<p>Хочется видеть версию сборки на каждом графике. Если добавить её ко всем метрикам, каждая выкладка создаст полный новый комплект рядов. Вместо этого заводят одну метрику со значением 1, а сведения кладут в её метки. В запросе их присоединяют по общему <code>instance</code>:</p>
+<pre><code>sum by (instance) (rate(http_requests_total[5m]))
+  * on (instance) group_left (version)
+app_build_info</code></pre>
+<p>Умножение на единицу не меняет число, а <code>group_left (version)</code> переносит метку с правой стороны. На экземпляр появляется один дополнительный ряд вместо сотен. Условие одно: справа для каждого <code>instance</code> должен быть ровно один ряд. Если после выкладки по тому же адресу короткое время живы оба, запрос вернёт ошибку о неоднозначном соответствии.</p>
+<p class="sm">Источники: <a href="https://prometheus.io/docs/concepts/data_model/">Prometheus, Data model</a>, <a href="https://prometheus.io/docs/concepts/jobs_instances/">Jobs and instances</a>, <a href="https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config">honor_labels в scrape_config</a>, <a href="https://github.com/ceth-x86/observability-lab/blob/main/labs/02_metrics_registry_cardinality/registry/registry.go">registry.go</a>.</p>
+</div></section>
+
+<section class="soft"><div class="in"><div class="ask">
+<h2>Проверь себя</h2>
+<p>Команда добавила в код метку <code>env="prod"</code>, прочитав её из переменной окружения. В конфигурации Prometheus у тех же целей уже есть <code>env="production"</code>. Алерт с условием <code>{env="prod"}</code> перестал срабатывать, хотя раньше, до метки в конфигурации, работал. Что лежит в хранилище и где лучше исправить?</p>
+<details><summary>Показать ответ</summary><p>Ряды получили <code>env="production"</code> от сервера, а значение приложения переехало в <code>exported_env="prod"</code>. Условие <code>{env="prod"}</code> больше ни с чем не совпадает, а пустой результат алерт не поднимает. Окружение это свойство места запуска, поэтому метку надо убрать из кода и поправить условие на <code>production</code>. Включить <code>honor_labels</code> тоже «починит» алерт, но тогда приложения смогут подменять и остальные метки цели.</p></details>
+</div></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+const ru=(x,d=0)=>x.toLocaleString('ru',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st={method:true,route:false,instance:false,src:'app',hl:'f'};
+const S=[];['GET','POST'].forEach((method,a)=>['/orders','/cart','/search'].forEach((route,b)=>['pod-1','pod-2'].forEach((instance,c)=>S.push({method,route,instance,v:[[120,80,300],[60,40,0]][a][b]+(c?20:0)}))));
+const C=['#e6f5c8','#8fd6c4','#ffd9a0','#ffb3a6','#c9d6ff','#f2f2f2','#b7e08a','#5fc2ad','#f5bd62','#ff8d7a','#a3b6f7','#cfcfcf'];
+function draw(){
+  const by=['method','route','instance'].filter(k=>st[k]),g=new Map();
+  for(const s of S){const k=by.map(b=>s[b]).join(' · ')||'всё вместе';g.set(k,(g.get(k)||0)+s.v)}
+  const K=[...g.keys()];
+  $('cube').innerHTML=S.map(s=>`<div style="background:${C[K.indexOf(by.map(b=>s[b]).join(' · ')||'всё вместе')]}">${s.method} ${s.route}<br>${s.instance}<b>${s.v}</b></div>`).join('');
+  $('q').textContent=by.length?`sum by (${by.join(', ')}) (\n  increase(http_requests_total[1h])\n)`:'sum(increase(http_requests_total[1h]))';
+  const mx=Math.max(...g.values());
+  $('res').innerHTML=K.map((k,i)=>`<div class="bar"><span><b>${k}</b><em>${ru(g.get(k))}</em></span><span class="tr" style="height:12px"><i style="width:${g.get(k)/mx*100}%;background:${C[i]}"></i></span></div>`).join('');
+  $('msg').textContent=!by.length?'Все метки свёрнуты, осталась общая сумма 1320. Она одинакова при любом выборе меток: сложение ничего не теряет и не придумывает.':by.length===3?'Оставлены все метки, складывать нечего: каждый ряд сам себе группа.':by.includes('instance')&&by.length===1?'Сравнение экземпляров. Эту метку приложение не ставило, её добавил сервер при опросе.':`Получилось групп: ${K.length}. Убранные метки свернулись, а сумма всех групп по-прежнему 1320.`;
+  const push=st.src==='push',hon=st.hl==='t',me=push?'backup-node-4':'pod-1',srv=push?'gateway:9091':'10.0.3.7:8080',nm=push?'backup_last_success_seconds':'http_requests_total';
+  const L=(c,t)=>`<span class="${c}">${t}</span>`;
+  $('in').innerHTML=L('',nm)+L('app',`instance="${me}"`);
+  const bad=push!==hon;
+  $('out').innerHTML=L('',nm)+(hon?L(bad?'app badl':'app',`instance="${me}"`).replace('app badl','badl'):L(bad?'srv badl':'srv',`instance="${srv}"`).replace('srv badl','badl')+L('app',`exported_instance="${me}"`))+L('srv',`job="${push?'pushgateway':'shop'}"`);
+  $('hm').textContent=push?(hon?'Верно для посредника: ряд принадлежит узлу, который делал резервную копию, а не шлюзу.':'Все задания выглядят как работа самого шлюза. Настоящий узел остался в exported_instance, и запросы по instance его не найдут.'):(hon?'Сервер поверил приложению. Если два pod из-за ошибки назовутся одинаково, их ряды столкнутся. С up тоже не соединить: там instance по-прежнему адрес цели.':'Сервер оставил свой адрес, а значение приложения сохранил под другим именем. Ничего не потеряно, но лишнюю метку лучше убрать из кода.');
+}
+
+// Кнопки с data-v выбирают значение, с data-t включают и выключают, ползунки с data-r задают число.
+function sync(){
+  for(const g of document.querySelectorAll('[data-k]'))for(const b of g.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',st[g.dataset.k]===b.dataset.v);
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',!!st[b.dataset.t]);
+  for(const r of document.querySelectorAll('[data-r]'))r.value=st[r.dataset.r];
+}
+function render(){sync();draw()}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.t)st[b.dataset.t]=!st[b.dataset.t];
+  else if(b.dataset.v){const g=b.closest('[data-k]');if(!g)return;st[g.dataset.k]=b.dataset.v}
+  else return;
+  render();
+});
+document.addEventListener('input',ev=>{const r=ev.target.closest('[data-r]');if(r){st[r.dataset.r]=+r.value;render()}});
+render();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?.(d=>{if(d&&typeof d==='object'){Object.assign(st,d);render()}});
+}</script></body></html>
